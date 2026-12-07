@@ -6,7 +6,7 @@ repos:
 -   repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version, kept up to date by pre-commit.ci. CI uses the latest
     # version of ruff.
-    rev: v0.17.5
+    rev: v0.17.6
     hooks:
     # Run the linter.
     -   id: ruff-check
