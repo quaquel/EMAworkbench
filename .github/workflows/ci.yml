@@ -57,6 +57,11 @@ jobs:
         uv pip install mpi4py --system
     - name: Test with Pytest
       timeout-minutes: 15
+      # bash stops at the first failing command. The default shell on Windows,
+      # pwsh, only reports the exit code of the last one, hiding test failures.
+      shell: bash
+      env:
+        MPLBACKEND: Agg
       run: |
         coverage run -m pytest --ignore=./test/test_connectors -v
         coverage xml
