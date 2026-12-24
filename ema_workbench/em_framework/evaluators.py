@@ -532,10 +532,8 @@ def perform_experiments(
 def _check_policy_names(policies: Iterable[Sample]) -> None:
     """Check that the names of the policies are unique.
 
-    The name of a policy is its unique identifier. A model is only initialized
-    again if the name of the policy differs from the name of the policy with
-    which it was last initialized. So, two different policies with the same
-    name would be run with the levers of only one of them.
+    The name of a policy is its unique identifier. In the experiments, two
+    different policies with the same name would look like a single policy.
 
     Parameters
     ----------

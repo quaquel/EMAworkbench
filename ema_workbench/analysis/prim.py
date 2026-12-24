@@ -33,8 +33,8 @@ except ImportError:
     # inspect_tradeoff raises an ImportError when used without altair
     alt = None
 
-from ..em_framework.util import NumpySeedLike, RNGLike
 from ..util import INFO, EMAError, get_module_logger, temporary_filter
+from ..util.typing import NumpySeedLike, RNGLike
 from . import scenario_discovery_util as sdutil
 from .prim_util import (
     CurEntry,

@@ -13,19 +13,14 @@ from collections.abc import (
     KeysView,
     Mapping,
     MutableMapping,
-    Sequence,
     ValuesView,
 )
 from typing import Literal
 
-import numpy as np
 import tqdm
 
 from ..util import EMAError
-
-type NumpySeedLike = int | np.integer | Sequence[int] | np.random.SeedSequence
-type RNGLike = np.random.Generator | np.random.BitGenerator
-type StdlibSeedLike = int | float | str | bytes | bytearray
+from ..util.typing import NumpySeedLike, RNGLike, StdlibSeedLike
 
 __all__ = [
     "Counter",
