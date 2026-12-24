@@ -536,7 +536,7 @@ def test_perform_experiments_rejects_policies_with_same_name():
 
 
 def test_model_is_initialized_once_for_a_policy():
-    """A model is not initialized again as long as the policy has the same name.
+    """A model is not initialized again as long as the policy is the same.
 
     Initializing a model can be expensive, so this should also hold across
     calls to perform_experiments.
@@ -563,6 +563,50 @@ def test_model_is_initialized_once_for_a_policy():
     evaluators.perform_experiments(model, scenarios=5, policies=[policies[1]])
     evaluators.perform_experiments(model, scenarios=5, policies=[policies[1]])
     assert initialized == ["a", "b"]
+
+
+def test_policy_with_same_name_and_other_values():
+    """Regression test: the model is run with the levers of the current policy."""
+    model = Model("simple", function=lambda x=0.0, z=(0, 0): {"y": x + sum(z)})
+    model.levers = [RealParameter("x", 0, 10), RealParameter("z", 0, 10, shape=(2,))]
+    model.outcomes = [ScalarOutcome("y")]
+
+    z = np.array([1, 1])
+    _, outcomes = evaluators.perform_experiments(
+        model, policies=Sample("a", x=1.0, z=z)
+    )
+    assert outcomes["y"] == [3]
+
+    _, outcomes = evaluators.perform_experiments(
+        model, policies=Sample("a", x=5.0, z=z)
+    )
+    assert outcomes["y"] == [7]
+
+    z[1] = 2  # changed in place
+    _, outcomes = evaluators.perform_experiments(
+        model, policies=Sample("a", x=5.0, z=z)
+    )
+    assert outcomes["y"] == [8]
+
+
+def test_model_is_initialized_again_after_failed_initialization():
+    """After a failed initialization, the previous policy is initialized again."""
+
+    class SomeModel(Model):
+        def model_init(self, policy):
+            super().model_init(policy)
+            if policy.name == "b":
+                raise ValueError("initialization failed")
+
+    model = SomeModel("simple", function=lambda x=0.0: {"y": x})
+    model.levers = [RealParameter("x", 0, 10)]
+    model.outcomes = [ScalarOutcome("y")]
+
+    evaluators.perform_experiments(model, policies=Sample("a", x=1.0))
+    with pytest.raises(Exception, match="initialization failed"):
+        evaluators.perform_experiments(model, policies=Sample("b", x=5.0))
+    _, outcomes = evaluators.perform_experiments(model, policies=Sample("a", x=1.0))
+    assert outcomes["y"] == [1]
 
 
 def test_perform_experiments_no_uncertainties_multiple_policies():
