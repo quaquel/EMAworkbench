@@ -67,5 +67,19 @@ def test_temporary_filter_removed_after_exception():
     assert logger.filters == []
 
 
+def test_method_logger(caplog):
+    class SomeClass:
+        @ema_logging.method_logger("some_module")
+        def some_method(self):
+            return 1
+
+    with caplog.at_level(logging.DEBUG, logger="EMA.some_module"):
+        assert SomeClass().some_method() == 1
+    assert caplog.messages == [
+        "calling some_method on SomeClass",
+        "completed calling some_method on SomeClass",
+    ]
+
+
 if __name__ == "__main__":
     unittest.main()
