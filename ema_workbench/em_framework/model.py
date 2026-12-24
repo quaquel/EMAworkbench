@@ -5,11 +5,14 @@ an instance of an extension of this abstract base class.
 
 """
 
+import copy
 import math
 import operator
 import os
 from collections import defaultdict
 from collections.abc import Callable
+
+import numpy as np
 
 from ..util import EMAError
 from ..util.ema_logging import get_module_logger, method_logger
@@ -116,6 +119,7 @@ class AbstractModel(NamedObject):
         self._outcomes_output = {}
         self._constraints_output = {}
         self.policy = None
+        self._initialized_policy = None
 
     @method_logger(__name__)
     def model_init(self, policy: Sample):
@@ -189,7 +193,11 @@ class AbstractModel(NamedObject):
 
         """
         if not self.initialized(policy):
+            # model_init and _transform change the policy, so keep a copy
+            initialized_policy = copy.deepcopy(policy)
+            self._initialized_policy = None  # in case model_init fails
             self.model_init(policy)
+            self._initialized_policy = initialized_policy
 
         self._transform(scenario, self.uncertainties)
         self._transform(policy, self.levers)
@@ -251,17 +259,23 @@ class AbstractModel(NamedObject):
 
     @method_logger(__name__)
     def initialized(self, policy: Sample) -> bool:
-        """Check if model has been initialized.
+        """Check if model has been initialized with this policy.
+
+        A policy with the same name can have other values in a later call to
+        perform_experiments, so both the name and the values are compared.
 
         Parameters
         ----------
         policy : a Sample instance
 
         """
-        try:
-            return self.policy.name == policy.name
-        except AttributeError:
-            return False
+        current = self._initialized_policy
+        return (
+            current is not None
+            and current.name == policy.name
+            and current.keys() == policy.keys()
+            and all(np.array_equal(current[key], policy[key]) for key in policy)
+        )
 
     @method_logger(__name__)
     def reset_model(self):
