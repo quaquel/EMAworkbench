@@ -13,6 +13,7 @@ Exploratory modeling framework
    ../../ema_documentation/em_framework/evaluators.rst
    ../../ema_documentation/em_framework/optimization.rst
     ../../ema_documentation/em_framework/outputspace_exploration.rst
+   ../../ema_documentation/em_framework/robustness.rst
    ../../ema_documentation/em_framework/samplers.rst
    ../../ema_documentation/em_framework/salib_samplers.rst
    ../../ema_documentation/em_framework/experiment_runner.rst

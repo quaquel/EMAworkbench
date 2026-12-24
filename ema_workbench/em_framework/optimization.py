@@ -49,6 +49,7 @@ from .parameters import (
     RealParameter,
 )
 from .points import Sample, SampleCollection, _unflatten_record, flatten_sample
+from .robustness import _score
 from .util import ProgressTrackingMixIn, StdlibSeedLike
 
 # Created on 5 Jun 2017
@@ -279,12 +280,7 @@ def evaluate(
         if searchover == "levers" or searchover == "uncertainties":
             job_outputs = {k: v[0] for k, v in job_outputs.items()}
         else:
-            robustness_scores = {}
-            for obj in problem.objectives:
-                data = [job_outputs[var_name] for var_name in obj.variable_name]
-                score = obj.function(*data)
-                robustness_scores[obj.name] = score
-            job_outputs = robustness_scores
+            job_outputs = _score(problem.objectives, job_outputs)
 
         job_constraints = _evaluate_constraints(
             job_experiment, job_outputs, constraints
