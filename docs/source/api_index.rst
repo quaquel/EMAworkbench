@@ -19,6 +19,7 @@ Exploratory modeling framework
    ../../ema_documentation/em_framework/callbacks.rst
    ../../ema_documentation/em_framework/points.rst
    ../../ema_documentation/em_framework/futures_multiprocessing.rst
+   ../../ema_documentation/em_framework/futures_executor.rst
    ../../ema_documentation/em_framework/futures_ipyparallel.rst
    ../../ema_documentation/em_framework/futures_mpi.rst
    ../../ema_documentation/em_framework/futures_util.rst
