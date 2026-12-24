@@ -146,7 +146,8 @@ def temporary_filter(
 def method_logger(name: str) -> callable:
     """Wrap method so that every call to it is logged."""
     logger = get_module_logger(name)
-    classname = inspect.getouterframes(inspect.currentframe())[1][3]
+    # called from the class body; inspect.getouterframes is much slower
+    classname = inspect.currentframe().f_back.f_code.co_name
 
     def real_decorator(func):
         @wraps(func)
