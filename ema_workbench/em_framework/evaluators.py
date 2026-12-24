@@ -221,8 +221,9 @@ class BaseEvaluator(abc.ABC):
         variator: type[Variator] | None = None,
         rng: Iterable[StdlibSeedLike] | None = None,
         initial_population: Iterable[Sample] | None = None,
-        filename: str | None = None,
-        directory: str | None = None,
+        *,
+        filename: str,
+        directory: str,
         **kwargs,
     ) -> list[tuple[pd.DataFrame, pd.DataFrame]]: ...
 
@@ -239,8 +240,9 @@ class BaseEvaluator(abc.ABC):
         variator: type[Variator] | None = None,
         rng: StdlibSeedLike | None = None,
         initial_population: Iterable[Sample] | None = None,
-        filename: str | None = None,
-        directory: str | None = None,
+        *,
+        filename: str,
+        directory: str,
         **kwargs,
     ) -> tuple[pd.DataFrame, pd.DataFrame]: ...
 
@@ -256,8 +258,9 @@ class BaseEvaluator(abc.ABC):
         variator: type[Variator] | None = None,
         rng: StdlibSeedLike | Iterable[StdlibSeedLike] | None = None,
         initial_population: Iterable[Sample] | None = None,
-        filename: str | None = None,
-        directory: str | None = None,
+        *,
+        filename: str,
+        directory: str,
         **kwargs,
     ):
         """Convenience method for outcome optimization.
@@ -656,8 +659,9 @@ def optimize(
     variator: Variator = None,
     rng: Iterable[StdlibSeedLike] | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ) -> list[tuple[pd.DataFrame, pd.DataFrame]]: ...
 
@@ -676,8 +680,9 @@ def optimize(
     variator: Variator = None,
     rng: StdlibSeedLike | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ) -> tuple[pd.DataFrame, pd.DataFrame]: ...
 
@@ -695,8 +700,9 @@ def optimize(
     variator: Variator = None,
     rng: StdlibSeedLike | Iterable[StdlibSeedLike] | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ):
     """Optimize the model.
@@ -732,6 +738,7 @@ def optimize(
                Every convergence_freq, the archive or results at that moment are added to this file.
                The file itself will be a tarball.
     directory : directory in which to store tarball of intermediate archives/results.
+                The directory is created if it does not exist.
     kwargs : any additional arguments will be passed on to algorithm
 
     Returns
@@ -813,8 +820,9 @@ def robust_optimize(
     variator: Variator = None,
     rng: StdlibSeedLike | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ) -> tuple[pd.DataFrame, pd.DataFrame]: ...
 
@@ -833,8 +841,9 @@ def robust_optimize(
     variator: Variator = None,
     rng: Iterable[StdlibSeedLike] | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ) -> tuple[pd.DataFrame, pd.DataFrame]: ...
 
@@ -852,8 +861,9 @@ def robust_optimize(
     variator: Variator = None,
     rng: StdlibSeedLike | Iterable[StdlibSeedLike] | None = None,
     initial_population: Iterable[Sample] | None = None,
-    filename: str | None = None,
-    directory: str | None = None,
+    *,
+    filename: str,
+    directory: str,
     **kwargs,
 ):
     """Perform robust optimization.

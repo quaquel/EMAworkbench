@@ -643,6 +643,13 @@ def test_archive_storage_extension(mocker):
         )
 
 
+def test_archive_storage_creates_directory(tmp_path):
+    """Test that a missing directory is created before the optimization starts."""
+    directory = tmp_path / "some" / "directory"
+    ArchiveStorageExtension(["x"], ["y"], directory, "archive.tar.gz")
+    assert directory.is_dir()
+
+
 def test_final_archive_is_stored_once(tmp_path):
     """Regression test: the last archive is not stored twice.
 
