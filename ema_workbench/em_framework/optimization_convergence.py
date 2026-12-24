@@ -2,13 +2,16 @@
 
 import pandas as pd
 from platypus import (
+    Direction,
     EpsilonIndicator,
     GenerationalDistance,
     Hypervolume,
     InvertedGenerationalDistance,
     PlatypusError,
+    Solution,
     Spacing,
 )
+from platypus import Problem as PlatypusProblem
 
 from ..util import get_module_logger
 from .optimization import Problem, rebuild_platypus_population
@@ -22,6 +25,23 @@ __all__ = [
 ]
 
 _logger = get_module_logger(__name__)
+
+
+def _to_minimization(archive: pd.DataFrame, problem: Problem) -> list[Solution]:
+    """Rebuild the solutions in an archive with all objectives minimized.
+
+    Some platypus indicators ignore the direction of the objectives.
+
+    """
+    minimization_problem = PlatypusProblem(problem.nvars, problem.nobjs)
+    solutions = rebuild_platypus_population(archive, problem)
+    for solution in solutions:
+        solution.problem = minimization_problem
+        solution.objectives[:] = [
+            -value if direction == Direction.MAXIMIZE else value
+            for value, direction in zip(solution.objectives, problem.directions)
+        ]
+    return solutions
 
 
 class MetricWrapper:
@@ -44,7 +64,7 @@ class MetricWrapper:
     """
 
     def __init__(self, reference_set: pd.DataFrame, problem: Problem, **kwargs):
-        reference_set = rebuild_platypus_population(reference_set, problem)
+        reference_set = _to_minimization(reference_set, problem)
         try:
             # spacing,
             super().__init__(**kwargs)
@@ -57,7 +77,7 @@ class MetricWrapper:
         self.problem = problem
 
     def calculate(self, archive):
-        solutions = rebuild_platypus_population(archive, self.problem)
+        solutions = _to_minimization(archive, self.problem)
         return super().calculate(solutions)
 
 
@@ -76,6 +96,15 @@ class HypervolumeMetric(MetricWrapper, Hypervolume):
     """
 
     def __init__(self, reference_set: pd.DataFrame, problem: Problem, *args, **kwargs):
+        if "minimum" in kwargs and "maximum" in kwargs:
+            # the bounds of maximized objectives change sign and swap places
+            bounds = [
+                (-high, -low) if direction == Direction.MAXIMIZE else (low, high)
+                for low, high, direction in zip(
+                    kwargs["minimum"], kwargs["maximum"], problem.directions
+                )
+            ]
+            kwargs["minimum"], kwargs["maximum"] = zip(*bounds)
         super().__init__(reference_set, problem, *args, **kwargs)
 
 
