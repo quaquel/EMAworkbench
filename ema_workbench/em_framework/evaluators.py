@@ -410,7 +410,9 @@ def perform_experiments(
         the experiments as a dataframe, and a dict
         with the name of an outcome as key, and the associated values
         as numpy array. Experiments and outcomes are aligned on index.
-
+        An outcome with declared dimensions, e.g., a TimeSeriesOutcome with
+        a time index, is an xarray DataArray instead. This behaves differently
+        in some cases, see the notes of TimeSeriesOutcome.
 
     """
     # TODO:: break up in to helper functions

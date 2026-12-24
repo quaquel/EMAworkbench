@@ -19,7 +19,7 @@ classifiers=[
 dependencies = [
     "numpy",
     "pandas",
-    "xarray",
+    "xarray>=2025.8.0", # older versions cannot write netCDF to memory
     "h5netcdf",
     "h5py",
     "scikit-learn",

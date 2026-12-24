@@ -4,7 +4,6 @@ import os
 import pickle
 import subprocess
 import sys
-import warnings
 
 import numpy as np
 import pytest
@@ -249,7 +248,6 @@ def model(a=1.0):
 _PARALLEL_SCRIPT = """
 import multiprocessing
 import sys
-import warnings
 
 import numpy as np
 
@@ -524,43 +522,51 @@ def test_merge_results_with_different_index():
         merge_results(declared, perform_experiments(replicated, 2))
 
 
-# deprecation of time series outcomes without a time index
+# differences between a DataArray and a numpy array, as documented in the notes
+# of TimeSeriesOutcome
 
 
-def test_time_series_outcome_without_time_index_is_deprecated():
-    with pytest.warns(DeprecationWarning, match="'x' has no time index") as record:
-        TimeSeriesOutcome("x")
-    # the warning points to the code that declares the outcome
-    assert record[0].filename == __file__
+def test_calculations_match_on_time_index():
+    """Differences between time steps need np.diff or the diff method."""
+    _, outcomes = perform_experiments(
+        make_model([TimeSeriesOutcome("x", time=TIME)]), 5
+    )
+    x = outcomes["x"]
+    expected = x.values[:, 1:] - x.values[:, :-1]
+    assert (expected > 0).all()
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        TimeSeriesOutcome("x", time=TIME)
-        TimeSeriesOutcome("x", time_variable="TIME")
-        # other outcomes are not affected
-        ArrayOutcome("grid")
-        ScalarOutcome("scalar")
+    np.testing.assert_array_equal(np.diff(x, axis=1), expected)
+    np.testing.assert_array_equal(x.diff("time"), expected)
+
+    # matched on the time index, so each value is subtracted from itself
+    difference = x[:, 1:] - x[:, :-1]
+    assert difference.shape == (5, TIME.size - 2)
+    assert (difference == 0).all()
 
 
-def test_no_deprecation_warning_from_the_workbench_itself(tmp_path):
-    """The user can only act on the warning for outcomes they declare."""
-    import pandas as pd
+def test_select_experiments_with_values_of_condition():
+    """A condition needs .values to select experiments."""
+    experiments, outcomes = perform_experiments(
+        make_model([TimeSeriesOutcome("x", time=TIME)]), 10
+    )
+    x = outcomes["x"]
+    a = experiments["a"]
 
-    from ema_workbench import load_results, save_results
-    from ema_workbench.em_framework.outcomes import create_outcomes
+    # a is uniformly sampled from 0 to 1 with LHS, so this selects half of it
+    from_experiments = a > 0.5
+    from_outcome = x[:, -1] > 0.5 * TIME[-1]
+    np.testing.assert_array_equal(from_experiments, from_outcome)
+    assert from_outcome.sum() == 5
 
-    with pytest.warns(DeprecationWarning, match="has no time index"):
-        model = make_model([TimeSeriesOutcome("plain", variable_name="x")])
-    results = perform_experiments(model, 2)
+    for condition in (from_experiments, from_outcome):
+        selected = x[condition.values]
+        assert selected.dims == ("experiment", "time")
+        np.testing.assert_array_equal(selected, x.values[condition.values])
+        np.testing.assert_array_equal(experiments[condition.values]["a"], a[a > 0.5])
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        with pytest.warns(UserWarning, match="Timeseries outcome seralization"):
-            save_results(results, tmp_path / "results.tar.gz")
-        register.outcomes.clear()
-        _, outcomes = load_results(tmp_path / "results.tar.gz")
-        assert type(outcomes["plain"]) is np.ndarray
-
-        create_outcomes(
-            pd.DataFrame({"name": ["a", "b"], "type": ["scalar", "timeseries"]})
-        )
+    with pytest.raises(ValueError, match="ambiguous"):
+        x[from_experiments]
+    with pytest.raises(IndexError, match="conflicts"):
+        x[from_outcome]
+    with pytest.raises(KeyError):
+        experiments[from_outcome]

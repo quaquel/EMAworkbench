@@ -68,11 +68,7 @@ def load_results(file_name: str) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     IOError if file not found
 
     """
-    from ..em_framework.outcomes import (  # noqa: PLC0415
-        Outcome,
-        _ignore_missing_time_index,
-        register,
-    )
+    from ..em_framework.outcomes import Outcome, register  # noqa: PLC0415
 
     file_name = os.path.abspath(file_name)
 
@@ -110,9 +106,7 @@ def load_results(file_name: str) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
             entry.__name__: entry for entry in Outcome.get_subclasses()
         }
         for outcome_type, name, filename in metadata["outcomes"]:
-            # only created to register how the outcome is stored
-            with _ignore_missing_time_index():
-                outcome = known_outcome_classes[outcome_type](name)  #  noqa F841
+            outcome = known_outcome_classes[outcome_type](name)  #  noqa F841
 
             values = register.deserialize(name, filename, archive)
             outcomes[name] = values
