@@ -650,6 +650,13 @@ def test_archive_storage_creates_directory(tmp_path):
     assert directory.is_dir()
 
 
+def test_archive_storage_empty_directory(tmp_path, monkeypatch):
+    """Test that an empty string is the current directory."""
+    monkeypatch.chdir(tmp_path)
+    storage = ArchiveStorageExtension(["x"], ["y"], "", "archive.tar.gz")
+    assert storage.tar_filename == str(tmp_path / "archive.tar.gz")
+
+
 def test_final_archive_is_stored_once(tmp_path):
     """Regression test: the last archive is not stored twice.
 

@@ -375,8 +375,9 @@ class ArchiveStorageExtension(platypus.extensions.FixedFrequencyExtension):
         super().__init__(frequency=frequency, by_nfe=by_nfe)
         self.decision_variable_names = decision_variable_names
         self.outcome_names = outcome_names
+        directory = os.path.abspath(directory)
         os.makedirs(directory, exist_ok=True)
-        self.tar_filename = os.path.join(os.path.abspath(directory), filename)
+        self.tar_filename = os.path.join(directory, filename)
         self.last_nfe = None
 
         if os.path.exists(self.tar_filename):
