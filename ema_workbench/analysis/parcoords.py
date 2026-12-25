@@ -16,6 +16,7 @@ from sklearn import preprocessing
 __all__ = ["ParallelAxes", "get_limits"]
 
 
+@sns.axes_style("white")  # only for this figure
 def setup_parallel_plot(
     labels: list[str],
     minima: pd.Series,
@@ -42,7 +43,6 @@ def setup_parallel_plot(
     if formatter is None:
         formatter = {}
 
-    sns.set_style("white")
     # labels is a list, minima and maxima pd series
     nr_columns = len(labels)
     fig = plt.figure()

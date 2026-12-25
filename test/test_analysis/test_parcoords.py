@@ -5,6 +5,7 @@
 
 import unittest
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -155,6 +156,16 @@ def test_categorical_column():
     axes.plot(x)
     ends = [line.get_ydata()[1] for line in axes.axes[0].get_lines()]
     assert ends == [1, 0, 0.5]
+    plt.close("all")
+
+
+def test_style_is_not_changed():
+    """Regression test: the style of other figures stays the same."""
+    with mpl.rc_context():
+        mpl.rcdefaults()
+        before = dict(mpl.rcParams)
+        ParallelAxes(pd.DataFrame({"a": [0, 1], "b": [0, 1]}))
+        assert dict(mpl.rcParams) == before
     plt.close("all")
 
 
