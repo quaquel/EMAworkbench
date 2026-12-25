@@ -120,6 +120,8 @@ def pca_preprocess(
         raise ValueError(
             f"y should only contain 0s and 1s, currently y contains {set(np.unique(y))}."
         )
+    # y is used for selecting rows, which with integers would be by label
+    y = np.asarray(y).astype(bool)
 
     # if no subsets are provided all uncertainties with non dtype object
     # are in the same subset, the name of this is r, for rotation
@@ -874,7 +876,6 @@ class PrimBox(BasePrimBox):
             i = self._cur_box
 
         x = self.prim.x.loc[self.yi_initial, :]
-        y = self.prim.y[self.yi_initial]
 
         # the resampled boxes are cached, so different boxes on the peeling
         # trajectory can be scored against the same resamples. They are only
@@ -892,7 +893,7 @@ class PrimBox(BasePrimBox):
                     _logger.info(f"resample {j}")
                     index = rng.choice(x.index, size=int(x.shape[0] * p), replace=False)
                     x_temp = x.loc[index, :].reset_index(drop=True)
-                    y_temp = y[index]
+                    y_temp = self.prim.y[index]
 
                     box = Prim(
                         x_temp,
@@ -1289,6 +1290,8 @@ class BasePrim(sdutil.OutputFormatterMixin):
         update_function: str = "default",
     ):
         """Init."""
+        # x and y are matched by position, not by index
+        y = np.asanyarray(y)
         if y.ndim != 1:
             raise ValueError("y must be one-dimensional")
         if y.shape[0] != x.shape[0]:

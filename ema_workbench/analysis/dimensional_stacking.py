@@ -394,7 +394,9 @@ def create_pivot_plot(
     code in this function as a template.
 
     """
-    x = _prepare_experiments(x)
+    # x and y are matched by position, not by index
+    x = _prepare_experiments(x).reset_index(drop=True)
+    y = np.asarray(y)
     scores = feature_scoring.get_ex_feature_scores(x, y)[0]
     x = x[scores.index]
 

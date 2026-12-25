@@ -58,5 +58,28 @@ class DimStackTestCase(unittest.TestCase):
         pass
 
 
+def test_create_pivot_plot_with_filtered_experiments(monkeypatch):
+    """Regression test: experiments and outcomes are matched by position.
+
+    Previously, y was combined with the wrong experiments if the index of the
+    experiments was not the default one.
+    """
+    rng = np.random.default_rng(42)
+    x = pd.DataFrame(rng.random((1000, 2)), columns=["a", "b"])
+    x = x[x["b"] > 0.5]
+    y = (x["a"] < 1 / 3).values.astype(float)
+
+    tables = []
+    monkeypatch.setattr(
+        dimensional_stacking, "plot_pivot_table", lambda pvt, **_: tables.append(pvt)
+    )
+    for y_i in (y, pd.Series(y, index=x.index)):
+        for x_i in (x.reset_index(drop=True), x):
+            dimensional_stacking.create_pivot_plot(x_i, y_i, nr_levels=1)
+
+    for table in tables[1:]:
+        pd.testing.assert_frame_equal(table, tables[0])
+
+
 if __name__ == "__main__":
     unittest.main()
