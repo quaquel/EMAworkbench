@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 
 import ema_workbench
-from ema_workbench import EMAError, Model, RealParameter, Sample, ScalarOutcome
+from ema_workbench import (
+    ArrayOutcome,
+    EMAError,
+    Model,
+    RealParameter,
+    Sample,
+    ScalarOutcome,
+)
 from ema_workbench.em_framework import LHSSampler, evaluators
 from ema_workbench.em_framework.experiment_runner import ExperimentRunner
 from ema_workbench.em_framework.points import Experiment, SampleCollection
@@ -607,6 +614,31 @@ def test_model_is_initialized_again_after_failed_initialization():
         evaluators.perform_experiments(model, policies=Sample("b", x=5.0))
     _, outcomes = evaluators.perform_experiments(model, policies=Sample("a", x=1.0))
     assert outcomes["y"] == [1]
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        [0, 0.7, 2.9],
+        [0, np.nan, 1],
+        [[0, 0], [0.5, 0.6]],
+        [["a", "b"], ["longer", "c"]],
+    ],
+)
+def test_results_keep_their_dtype(results):
+    """Regression test: a result is not changed to the dtype of the first one.
+
+    Previously, decimals were lost if the first result was an integer, strings
+    were cut to the length of the first one, and nan raised a ValueError.
+    """
+    values = iter(results)
+    outcome = ScalarOutcome("y") if np.ndim(results) == 1 else ArrayOutcome("array_y")
+    model = Model("simple", function=lambda x: {outcome.name: next(values)})
+    model.uncertainties = [RealParameter("x", 0, 1)]
+    model.outcomes = [outcome]
+
+    _, outcomes = evaluators.perform_experiments(model, len(results))
+    np.testing.assert_array_equal(outcomes[outcome.name], results)
 
 
 def test_perform_experiments_no_uncertainties_multiple_policies():
