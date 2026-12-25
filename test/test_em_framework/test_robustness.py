@@ -10,6 +10,8 @@ from ema_workbench import (
     Sample,
     ScalarOutcome,
     SequentialEvaluator,
+    acceptable,
+    failures,
     regret,
     robustness_scores,
     satisficing,
@@ -85,6 +87,67 @@ def test_satisficing_invalid():
         satisficing("s", y=(None, None))
     with pytest.raises(ValueError, match="above"):
         satisficing("s", y=(2, 1))
+
+
+def test_acceptable(results):
+    experiments, outcomes = results
+    bounds = {"cost": (None, 5), "benefit": (4, None)}
+    is_acceptable = acceptable(outcomes, **bounds)
+
+    assert is_acceptable.dtype == bool
+    assert is_acceptable.tolist() == [False, False, False, True, True, True]
+
+    # the mean for each policy is the satisficing score
+    scores = robustness_scores(experiments, outcomes, [satisficing("s", **bounds)])
+    mean = pd.Series(is_acceptable).groupby(experiments["policy"]).mean()
+    assert mean[scores.index].tolist() == scores["s"].tolist()
+
+
+def test_acceptable_invalid():
+    outcomes = {"y": np.array([1, np.nan]), "series": np.ones((2, 3))}
+    with pytest.raises(ValueError, match="at least one"):
+        acceptable(outcomes)
+    with pytest.raises(ValueError, match="unknown outcome"):
+        acceptable(outcomes, other=(0, 1))
+    with pytest.raises(ValueError, match="missing values"):
+        acceptable(outcomes, y=(0, 1))
+    with pytest.raises(ValueError, match="scalar"):
+        acceptable(outcomes, series=(0, 1))
+
+
+def test_failures(results):
+    experiments, _ = results
+    # in scenario 0 only b is acceptable, in scenario 1 none of the policies
+    is_acceptable = np.array([False, False, False, False, True, False])
+    result = failures(experiments, is_acceptable)
+
+    assert result["avoidable"].tolist() == [True, False, True, False, False, False]
+    assert result["unavoidable"].tolist() == [False, True, False, True, False, True]
+
+    order = [4, 1, 3, 0, 5, 2]
+    shuffled = failures(experiments.iloc[order], is_acceptable[order])
+    for name, expected in result.items():
+        assert shuffled[name].tolist() == expected[order].tolist()
+
+
+def test_failures_several_models(results):
+    """The same scenario in another model is another future."""
+    experiments, _ = results
+    experiments = pd.concat([experiments, experiments.assign(model="m2")])
+    result = failures(experiments, np.repeat([True, False], 6))
+
+    assert not result["avoidable"].any()
+    assert result["unavoidable"].tolist() == [False] * 6 + [True] * 6
+
+
+def test_failures_invalid(results):
+    experiments, _ = results
+    with pytest.raises(ValueError, match="exactly once"):
+        failures(experiments.iloc[1:], np.ones(5, dtype=bool))
+    with pytest.raises(ValueError, match="boolean"):
+        failures(experiments, np.ones(6))
+    with pytest.raises(ValueError, match="boolean"):
+        failures(experiments, np.ones(5, dtype=bool))
 
 
 def test_regret_uses_direction(results):

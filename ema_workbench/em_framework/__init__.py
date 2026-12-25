@@ -35,7 +35,9 @@ __all__ = [
     "SobolSampler",
     "SpacingMetric",
     "TimeSeriesOutcome",
+    "acceptable",
     "epsilon_nondominated",
+    "failures",
     "get_SALib_problem",
     "load_archives",
     "model",
@@ -84,7 +86,13 @@ from .parameters import (
     parameters_to_csv,
 )
 from .points import ExperimentReplication, Sample
-from .robustness import regret, robustness_scores, satisficing
+from .robustness import (
+    acceptable,
+    failures,
+    regret,
+    robustness_scores,
+    satisficing,
+)
 from .salib_samplers import FASTSampler, MorrisSampler, SobolSampler, get_SALib_problem
 from .samplers import (
     FullFactorialSampler,

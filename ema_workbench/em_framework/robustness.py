@@ -10,6 +10,10 @@ policy over all scenarios.
 The same robustness functions can be used in :func:`robust_optimize` and in
 :func:`robustness_scores`.
 
+A score does not show where a policy fails. :func:`acceptable`, :func:`failures`
+and :func:`regret` return a value for each experiment, which can also be used in
+scenario discovery.
+
 """
 
 from collections.abc import Iterable
@@ -19,7 +23,7 @@ import pandas as pd
 
 from .outcomes import ScalarOutcome
 
-__all__ = ["regret", "robustness_scores", "satisficing"]
+__all__ = ["acceptable", "failures", "regret", "robustness_scores", "satisficing"]
 
 
 def _score(
@@ -82,6 +86,57 @@ def robustness_scores(
     )
 
 
+def _check_bounds(bounds: dict[str, tuple[float | None, float | None]]) -> None:
+    """Check the bounds for acceptable performance."""
+    if not bounds:
+        raise ValueError("bounds are needed for at least one outcome")
+    for outcome, (lower, upper) in bounds.items():
+        if lower is None and upper is None:
+            raise ValueError(f"{outcome} has no lower and no upper bound")
+        if lower is not None and upper is not None and lower > upper:
+            raise ValueError(f"the lower bound of {outcome} is above the upper bound")
+
+
+def _within_bounds(
+    data: Iterable[np.ndarray], bounds: Iterable[tuple[float | None, float | None]]
+) -> np.ndarray:
+    """Whether all outcomes are within their bounds, for each experiment."""
+    within = True
+    for values, (lower, upper) in zip(data, bounds, strict=True):
+        if lower is not None:
+            within = within & (values >= lower)
+        if upper is not None:
+            within = within & (values <= upper)
+    return within
+
+
+def _design(experiments: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, pd.Index]:
+    """Return the scenario and policy number of each experiment, and the policies.
+
+    Each combination of a model and a scenario counts as a scenario.
+
+    Raises
+    ------
+    ValueError
+        if not every policy is run exactly once in every scenario
+
+    """
+    policy, policies = pd.factorize(experiments["policy"])
+    scenario = experiments.groupby(
+        ["model", "scenario"], observed=True, sort=False
+    ).ngroup()
+    scenario = scenario.to_numpy()
+
+    n_runs = np.zeros((scenario.max(initial=-1) + 1, len(policies)), dtype=int)
+    np.add.at(n_runs, (scenario, policy), 1)
+    if not (n_runs == 1).all():
+        raise ValueError(
+            "comparing policies requires that every policy is run exactly once "
+            "in every scenario"
+        )
+    return scenario, policy, policies
+
+
 class _Satisfices:
     """Fraction of scenarios in which all outcomes are within their bounds."""
 
@@ -92,14 +147,7 @@ class _Satisfices:
         data = [np.asarray(values, dtype=float) for values in data]
         if any(np.isnan(values).any() for values in data):
             return np.nan
-
-        acceptable = True
-        for values, (lower, upper) in zip(data, self.bounds, strict=True):
-            if lower is not None:
-                acceptable = acceptable & (values >= lower)
-            if upper is not None:
-                acceptable = acceptable & (values <= upper)
-        return float(np.mean(acceptable))
+        return float(np.mean(_within_bounds(data, self.bounds)))
 
 
 def satisficing(
@@ -129,20 +177,104 @@ def satisficing(
     >>> satisficing("acceptable", max_p=(None, 0.5), reliability=(0.9, None))
 
     """
-    if not bounds:
-        raise ValueError("bounds are needed for at least one outcome")
-    for outcome, (lower, upper) in bounds.items():
-        if lower is None and upper is None:
-            raise ValueError(f"{outcome} has no lower and no upper bound")
-        if lower is not None and upper is not None and lower > upper:
-            raise ValueError(f"the lower bound of {outcome} is above the upper bound")
-
+    _check_bounds(bounds)
     return ScalarOutcome(
         name,
         kind=ScalarOutcome.MAXIMIZE,
         variable_name=list(bounds),
         function=_Satisfices(list(bounds.values())),
     )
+
+
+def acceptable(
+    outcomes: dict[str, np.ndarray], /, **bounds: tuple[float | None, float | None]
+) -> np.ndarray:
+    """Determine whether the performance in each experiment is acceptable.
+
+    Performance is acceptable if all outcomes are within their bounds. The mean
+    over the experiments of a policy is its :func:`satisficing` score.
+
+    Parameters
+    ----------
+    outcomes : dict
+    bounds : tuple
+        for each outcome, the lowest and highest acceptable value, as in
+        :func:`satisficing`
+
+    Returns
+    -------
+    ndarray
+        a boolean for each experiment
+
+    Raises
+    ------
+    ValueError
+        if the bounds are invalid, or if an outcome is unknown, is not a scalar
+        or has missing values
+
+    Examples
+    --------
+    >>> acceptable(outcomes, max_p=(None, 0.5), reliability=(0.9, None))
+
+    """
+    _check_bounds(bounds)
+    data = []
+    for name in bounds:
+        if name not in outcomes:
+            raise ValueError(f"unknown outcome: {name}")
+        values = np.asarray(outcomes[name], dtype=float)
+        if values.ndim != 1:
+            raise ValueError(f"{name} is not a scalar outcome")
+        if np.isnan(values).any():
+            raise ValueError(
+                f"{name} has missing values, so it is unknown whether these "
+                "experiments are acceptable"
+            )
+        data.append(values)
+    return _within_bounds(data, bounds.values())
+
+
+def failures(
+    experiments: pd.DataFrame, acceptable: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Determine which failures another policy would have avoided.
+
+    A failure is an experiment without acceptable performance. It is avoidable
+    if at least one other policy is acceptable in the same scenario, and
+    unavoidable if none of the policies is.
+
+    Parameters
+    ----------
+    experiments : DataFrame
+    acceptable : ndarray
+        a boolean for each experiment, for example from :func:`acceptable`
+
+    Returns
+    -------
+    dict
+        with "avoidable" and "unavoidable", each a boolean for each experiment
+
+    Raises
+    ------
+    ValueError
+        if not every policy is run exactly once in every scenario, or if
+        acceptable is not a boolean for each experiment
+
+    Notes
+    -----
+    Like :func:`regret`, this depends on the policies that are compared: an
+    unavoidable failure may be avoidable with a policy that is not included.
+
+    """
+    acceptable = np.asarray(acceptable)
+    if acceptable.dtype != bool or acceptable.shape != (len(experiments),):
+        raise ValueError("acceptable has to be a boolean for each experiment")
+
+    scenario, _, _ = _design(experiments)
+    possible = np.zeros(scenario.max(initial=-1) + 1, dtype=bool)
+    np.logical_or.at(possible, scenario, acceptable)
+    possible = possible[scenario]
+    return {"avoidable": ~acceptable & possible, "unavoidable": ~possible}
 
 
 def regret(
@@ -189,18 +321,7 @@ def regret(
     is unknown, so the regret of all policies in that scenario is nan.
 
     """
-    policy, policies = pd.factorize(experiments["policy"])
-    scenario = experiments.groupby(
-        ["model", "scenario"], observed=True, sort=False
-    ).ngroup()
-    scenario = scenario.to_numpy()
-
-    n_runs = np.zeros((scenario.max(initial=-1) + 1, len(policies)), dtype=int)
-    np.add.at(n_runs, (scenario, policy), 1)
-    if not (n_runs == 1).all():
-        raise ValueError(
-            "regret requires that every policy is run exactly once in every scenario"
-        )
+    scenario, policy, policies = _design(experiments)
     if baseline is not None and baseline not in policies:
         raise ValueError(f"unknown baseline: {baseline}")
 
@@ -217,7 +338,7 @@ def regret(
 
         # as a loss, so lower is better
         loss = values if objective.kind == ScalarOutcome.MINIMIZE else -values
-        by_scenario = np.empty(n_runs.shape)
+        by_scenario = np.empty((scenario.max(initial=-1) + 1, len(policies)))
         by_scenario[scenario, policy] = loss
         if baseline is None:
             reference = by_scenario.min(axis=1)
