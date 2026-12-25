@@ -142,5 +142,21 @@ def test_order_of_categories():
     plt.close("all")
 
 
+def test_categorical_column():
+    """Regression test: categorical columns, as returned by load_results."""
+    dtype = pd.CategoricalDtype(["low", "medium", "high", "unused"])
+    x = pd.DataFrame({"a": range(3), "b": ["high", "low", "medium"]})
+    x["b"] = x["b"].astype(dtype)
+
+    limits = get_limits(x)
+    assert limits["b"][0] == ["low", "medium", "high"]
+
+    axes = ParallelAxes(limits)
+    axes.plot(x)
+    ends = [line.get_ydata()[1] for line in axes.axes[0].get_lines()]
+    assert ends == [1, 0, 0.5]
+    plt.close("all")
+
+
 if __name__ == "__main__":
     unittest.main()

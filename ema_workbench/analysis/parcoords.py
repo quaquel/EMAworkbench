@@ -123,7 +123,11 @@ def get_limits(data: pd.DataFrame) -> pd.DataFrame:
     """
 
     def limits(x):
-        if x.dtype == "object" or x.dtype == "str":
+        if isinstance(x.dtype, CategoricalDtype):
+            # the categories that are used, in their own order
+            categories = x.cat.remove_unused_categories().cat.categories.tolist()
+            return pd.Series([categories, categories])
+        elif x.dtype == "object" or x.dtype == "str":
             return pd.Series([set(x), set(x)])
         else:
             return pd.Series([x.min(), x.max()])
