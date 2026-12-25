@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 authors:
-- family-names: "Jan"
-  given-names: "Kwakkel"
+- family-names: "Kwakkel"
+  given-names: "Jan"
   orcid: "https://orcid.org/0000-0001-9447-2954"
 title: "EMAworkbench"
 url: "https://github.com/quaquel/EMAworkbench"
