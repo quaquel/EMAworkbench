@@ -34,6 +34,9 @@ __all__ = [
     "optimize",
     "perform_experiments",
     "process_replications",
+    "regret",
+    "robustness_scores",
+    "satisficing",
     "save_results",
     "util",
 ]
@@ -69,6 +72,9 @@ from .em_framework import (
     load_archives,
     optimize,
     perform_experiments,
+    regret,
+    robustness_scores,
+    satisficing,
 )
 from .util import (
     EMAError,

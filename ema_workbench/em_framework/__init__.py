@@ -46,7 +46,10 @@ __all__ = [
     "parameters_to_csv",
     "perform_experiments",
     "rebuild_platypus_population",
+    "regret",
+    "robustness_scores",
     "samplers",
+    "satisficing",
 ]
 
 from .evaluators import (
@@ -81,6 +84,7 @@ from .parameters import (
     parameters_to_csv,
 )
 from .points import ExperimentReplication, Sample
+from .robustness import regret, robustness_scores, satisficing
 from .salib_samplers import FASTSampler, MorrisSampler, SobolSampler, get_SALib_problem
 from .samplers import (
     FullFactorialSampler,
