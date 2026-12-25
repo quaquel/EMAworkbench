@@ -1140,7 +1140,8 @@ def plot_pair_wise_scatter(
             case "hexbin":
 
                 def hexbin(x, y, *args, hue=None, **kwargs):
-                    a = pd.DataFrame({"x": x, "y": y, "z": data.y})
+                    # as float, because pandas leaves out boolean columns
+                    a = pd.DataFrame({"x": x, "y": y, "z": data.y.astype(float)})
                     a.plot.hexbin(
                         "x",
                         "y",
