@@ -206,6 +206,12 @@ class ParallelAxes:
         for column, dtype in limits.dtypes.items():
             if dtype == "object" or dtype == "str":
                 cats = limits[column][0]
+                if isinstance(cats, (set, frozenset)):
+                    # the order of a set differs between Python sessions
+                    try:
+                        cats = sorted(cats)
+                    except TypeError:
+                        cats = sorted(cats, key=str)
                 self.recoding[column] = CategoricalDtype(categories=cats, ordered=False)
                 self.limits.loc[:, column] = [0, len(cats) - 1]
 

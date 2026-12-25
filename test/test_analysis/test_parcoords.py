@@ -120,5 +120,27 @@ class TestParcoords(unittest.TestCase):
         self.assertEqual(limits["c"][1], {"a", "b"})
 
 
+def test_order_of_categories():
+    """Regression test: the order of the categories is always the same.
+
+    Previously, it was the order of a set, which differs between sessions.
+    """
+    categories = list("hgfedcba")
+    x = pd.DataFrame({"a": range(8), "b": categories})
+    axes = ParallelAxes(get_limits(x))
+    assert list(axes.recoding["b"].categories) == sorted(categories)
+
+    # an order chosen by the user is kept
+    limits = pd.DataFrame({"a": [0, 7], "b": [categories, categories]})
+    axes = ParallelAxes(limits)
+    assert list(axes.recoding["b"].categories) == categories
+
+    # categories that can't be compared
+    limits = pd.DataFrame({"a": [0, 7], "b": [{"x", 1}, {"x", 1}]})
+    axes = ParallelAxes(limits)
+    assert list(axes.recoding["b"].categories) == [1, "x"]
+    plt.close("all")
+
+
 if __name__ == "__main__":
     unittest.main()
