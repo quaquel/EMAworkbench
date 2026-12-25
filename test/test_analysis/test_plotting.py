@@ -7,6 +7,8 @@ import unittest
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+import pytest
 
 from ema_workbench.analysis.b_and_w_plotting import set_fig_to_bw
 from ema_workbench.analysis.plotting import (
@@ -19,6 +21,7 @@ from ema_workbench.analysis.plotting_util import (
     Density,
     PlotType,
     filter_scalar_outcomes,
+    get_color,
     group_results,
     make_continuous_grouping_specifiers,
 )
@@ -636,6 +639,44 @@ class TestPlotting(unittest.TestCase):
 
         plt.draw()
         plt.close("all")
+
+
+def _make_time_series():
+    """Three policies, with 0, 1, and 2 as the only values of their outcome."""
+    policies = np.repeat(["a", "b", "c"], 10)
+    experiments = pd.DataFrame(
+        {
+            "real": np.linspace(0, 1, 30),
+            "lever": np.tile([0, 1], 15),
+            "policy": pd.Categorical(policies),
+        }
+    )
+    y = np.repeat([0.0, 1.0, 2.0], 10)[:, np.newaxis] * np.ones((1, 5))
+    outcomes = {"TIME": np.tile(np.arange(5), (30, 1)), "y": y}
+    return experiments, outcomes
+
+
+@pytest.mark.parametrize("plot_type", [PlotType.LINES, PlotType.ENV_LIN])
+def test_multiple_densities_lines_have_group_color(plot_type):
+    """Regression test: lines have the color of their group in the legend."""
+    experiments, outcomes = _make_time_series()
+    _, axes = multiple_densities(
+        experiments,
+        outcomes,
+        outcomes_to_show="y",
+        points_in_time=[2],
+        group_by="policy",
+        density=Density.HIST,
+        plot_type=plot_type,
+    )
+    # the dashed line shows the point in time
+    lines_ = [
+        line for line in axes["y"]["main plot"].get_lines() if line.get_ls() == "-"
+    ]
+    assert len(lines_) >= 30
+    for line in lines_:
+        assert line.get_color() == get_color(int(line.get_ydata()[0]))
+    plt.close("all")
 
 
 if __name__ == "__main__":
