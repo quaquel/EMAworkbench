@@ -839,11 +839,22 @@ def prepare_data(
                 is_continuous = pd.api.types.is_numeric_dtype(
                     column_to_group_by
                 ) and not pd.api.types.is_bool_dtype(column_to_group_by)
+                if (
+                    pd.api.types.is_integer_dtype(column_to_group_by)
+                    and column_to_group_by.nunique() <= 5
+                ):
+                    is_continuous = False  # one group for each value
                 if is_continuous:
-                    # split into the default number of intervals
+                    # split into the default number of intervals, and leave out
+                    # those without experiments
                     grouping_specifiers = make_continuous_grouping_specifiers(
                         column_to_group_by
                     )
+                    limits = [lower for lower, _ in grouping_specifiers]
+                    used = np.searchsorted(limits, column_to_group_by, side="right")
+                    grouping_specifiers = [
+                        grouping_specifiers[i] for i in np.unique(used - 1)
+                    ]
                 else:
                     grouping_specifiers = set(column_to_group_by)
             grouping_labels = grouping_specifiers = sorted(grouping_specifiers)

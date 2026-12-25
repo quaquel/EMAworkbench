@@ -733,6 +733,25 @@ def test_envelopes_with_missing_values(density, group_by):
     plt.close("all")
 
 
+def test_group_by_numeric_column_with_empty_intervals():
+    """Regression test: no groups without experiments."""
+    experiments, outcomes = _make_time_series()
+
+    # integers with few values have one group for each value
+    _, axes = envelopes(experiments, outcomes, group_by="lever")
+    legend = [text.get_text() for text in axes["y"].get_legend().get_texts()]
+    assert legend == ["0", "1"]
+
+    # other columns are split into intervals, without the empty ones
+    experiments["skewed"] = np.where(experiments["real"] > 0.9, 100.0, 1.0)
+    _, grouped, _, _, labels = plotting_util.prepare_data(
+        experiments, None, outcomes, group_by="skewed"
+    )
+    assert len(labels) == 2
+    assert sum(len(group["y"]) for group in grouped.values()) == 30
+    plt.close("all")
+
+
 if __name__ == "__main__":
     suite = unittest.TestSuite()
     # suite.addTest(TestPlotting("test_make_continuous_grouping_specifiers"))
