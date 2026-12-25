@@ -9,6 +9,7 @@ __all__ = [
     "Constant",
     "Constraint",
     "EpsilonIndicatorMetric",
+    "ExecutorEvaluator",
     "ExperimentReplication",
     "FASTSampler",
     "FileModel",
@@ -103,6 +104,7 @@ except ImportError:
             )
 
 
+from .futures_executor import ExecutorEvaluator
 from .futures_mpi import MPIEvaluator
 from .futures_multiprocessing import MultiprocessingEvaluator
 from .outputspace_exploration import (
