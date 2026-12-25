@@ -4,10 +4,14 @@
 """
 
 import unittest
+import unittest.mock as mock
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+import pytest
 
+from ema_workbench.analysis import plotting_util
 from ema_workbench.analysis.b_and_w_plotting import set_fig_to_bw
 from ema_workbench.analysis.plotting import (
     envelopes,
@@ -19,6 +23,7 @@ from ema_workbench.analysis.plotting_util import (
     Density,
     PlotType,
     filter_scalar_outcomes,
+    get_color,
     group_results,
     make_continuous_grouping_specifiers,
 )
@@ -636,6 +641,115 @@ class TestPlotting(unittest.TestCase):
 
         plt.draw()
         plt.close("all")
+
+
+def _make_time_series():
+    """Three policies, with 0, 1, and 2 as the only values of their outcome."""
+    policies = np.repeat(["a", "b", "c"], 10)
+    experiments = pd.DataFrame(
+        {
+            "real": np.linspace(0, 1, 30),
+            "lever": np.tile([0, 1], 15),
+            "policy": pd.Categorical(policies),
+        }
+    )
+    y = np.repeat([0.0, 1.0, 2.0], 10)[:, np.newaxis] * np.ones((1, 5))
+    outcomes = {"TIME": np.tile(np.arange(5), (30, 1)), "y": y}
+    return experiments, outcomes
+
+
+@pytest.mark.parametrize("plot_type", [PlotType.LINES, PlotType.ENV_LIN])
+def test_multiple_densities_lines_have_group_color(plot_type):
+    """Regression test: lines have the color of their group in the legend."""
+    experiments, outcomes = _make_time_series()
+    _, axes = multiple_densities(
+        experiments,
+        outcomes,
+        outcomes_to_show="y",
+        points_in_time=[2],
+        group_by="policy",
+        density=Density.HIST,
+        plot_type=plot_type,
+    )
+    # the dashed line shows the point in time
+    lines_ = [
+        line for line in axes["y"]["main plot"].get_lines() if line.get_ls() == "-"
+    ]
+    assert len(lines_) >= 30
+    for line in lines_:
+        assert line.get_color() == get_color(int(line.get_ydata()[0]))
+    plt.close("all")
+
+
+def test_lines_with_envelope_groups_of_subset():
+    """Regression test: groups do not depend on the experiments that are shown."""
+    experiments, outcomes = _make_time_series()
+
+    # no experiments with policy a
+    _, axes = lines(
+        experiments,
+        outcomes,
+        group_by="policy",
+        show_envelope=True,
+        experiments_to_show=np.arange(10, 30),
+    )
+    ax = axes["y"]
+    legend = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert legend == ["a", "b", "c"]
+    assert len(ax.collections) == 3  # the envelopes
+    assert len(ax.get_lines()) == 20
+    for line in ax.get_lines():
+        assert line.get_color() == get_color(int(line.get_ydata()[0]))
+
+    # previously a KeyError, because the subset has other intervals
+    _, axes = lines(
+        experiments,
+        outcomes,
+        group_by="real",
+        show_envelope=True,
+        experiments_to_show=np.arange(10),
+    )
+    assert len(axes["y"].collections) == 5
+    assert len(axes["y"].get_lines()) == 10
+    plt.close("all")
+
+
+@pytest.mark.parametrize("density", list(Density))
+@pytest.mark.parametrize("group_by", [None, "policy"])
+def test_envelopes_with_missing_values(density, group_by):
+    """Regression test: a failed experiment does not hide the envelope."""
+    experiments, outcomes = _make_time_series()
+    rng = np.random.default_rng(42)
+    outcomes["y"] = outcomes["y"] + rng.random((30, 5))
+    expected = outcomes["y"][1:].max(axis=0)
+    if group_by:
+        expected = outcomes["y"][1:10].max(axis=0)
+    outcomes["y"][0] = np.nan
+
+    with mock.patch.object(plotting_util, "_logger") as logger:
+        _, axes = envelopes(experiments, outcomes, group_by=group_by, density=density)
+    logger.warning.assert_called_once()
+    np.testing.assert_allclose(axes["y"].get_lines()[1].get_ydata(), expected)
+    plt.close("all")
+
+
+def test_group_by_numeric_column_with_empty_intervals():
+    """Regression test: no groups without experiments."""
+    experiments, outcomes = _make_time_series()
+
+    # integers with few values have one group for each value
+    _, axes = envelopes(experiments, outcomes, group_by="lever")
+    legend = [text.get_text() for text in axes["y"].get_legend().get_texts()]
+    assert legend == ["0", "1"]
+
+    # other columns are split into intervals, without the empty ones
+    experiments["skewed"] = np.where(experiments["real"] > 0.9, 100.0, 1.0)
+    _, grouped, _, _, labels = plotting_util.prepare_data(
+        experiments, None, outcomes, group_by="skewed"
+    )
+    assert len(labels) == 2
+    assert sum(len(group["y"]) for group in grouped.values()) == 30
+    plt.close("all")
 
 
 if __name__ == "__main__":

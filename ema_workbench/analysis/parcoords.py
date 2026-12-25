@@ -16,6 +16,7 @@ from sklearn import preprocessing
 __all__ = ["ParallelAxes", "get_limits"]
 
 
+@sns.axes_style("white")  # only for this figure
 def setup_parallel_plot(
     labels: list[str],
     minima: pd.Series,
@@ -42,7 +43,6 @@ def setup_parallel_plot(
     if formatter is None:
         formatter = {}
 
-    sns.set_style("white")
     # labels is a list, minima and maxima pd series
     nr_columns = len(labels)
     fig = plt.figure()
@@ -123,7 +123,11 @@ def get_limits(data: pd.DataFrame) -> pd.DataFrame:
     """
 
     def limits(x):
-        if x.dtype == "object" or x.dtype == "str":
+        if isinstance(x.dtype, CategoricalDtype):
+            # the categories that are used, in their own order
+            categories = x.cat.remove_unused_categories().cat.categories.tolist()
+            return pd.Series([categories, categories])
+        elif x.dtype == "object" or x.dtype == "str":
             return pd.Series([set(x), set(x)])
         else:
             return pd.Series([x.min(), x.max()])
@@ -206,6 +210,12 @@ class ParallelAxes:
         for column, dtype in limits.dtypes.items():
             if dtype == "object" or dtype == "str":
                 cats = limits[column][0]
+                if isinstance(cats, (set, frozenset)):
+                    # the order of a set differs between Python sessions
+                    try:
+                        cats = sorted(cats)
+                    except TypeError:
+                        cats = sorted(cats, key=str)
                 self.recoding[column] = CategoricalDtype(categories=cats, ordered=False)
                 self.limits.loc[:, column] = [0, len(cats) - 1]
 

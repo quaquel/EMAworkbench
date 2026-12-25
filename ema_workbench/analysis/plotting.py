@@ -468,9 +468,12 @@ def plot_lines_with_envelopes(
         dict with outcome as key, and axes as value. Density axes' are
         indexed by the outcome followed by _density
     """
-    full_outcomes = prepare_data(
+    _, full_outcomes, _, _, full_grouping_labels = prepare_data(
         experiments, None, outcomes, outcomes_to_show, group_by, grouping_specifiers
-    )[1]
+    )
+    if group_by and not grouping_specifiers:
+        # use the groups of all experiments, also for the ones that are shown
+        grouping_specifiers = full_grouping_labels
     data = prepare_data(
         experiments,
         experiments_to_show,
@@ -847,17 +850,19 @@ def multiple_densities(
 
         for j, key in enumerate(grouping_labels):
             value = outcomes[key][outcome_to_show]
+            # without groups, each line has its own color
+            line_color = {"c": get_color(j)} if group_by else {}
 
             if plot_type == PlotType.ENVELOPE:
                 plot_envelope(ax_env, j, time, value, **kwargs)
             elif plot_type == PlotType.LINES:
-                ax_env.plot(time.T, value.T)
+                ax_env.plot(time.T, value.T, **line_color)
             elif plot_type == PlotType.ENV_LIN:
                 plot_envelope(ax_env, j, time, value, **kwargs)
                 if experiments_to_show is not None:
-                    ax_env.plot(time.T, value[experiments_to_show].T)
+                    ax_env.plot(time.T, value[experiments_to_show].T, **line_color)
                 else:
-                    ax_env.plot(time.T, value.T)
+                    ax_env.plot(time.T, value.T, **line_color)
             ax_env.set_xlim(time[0], time[-1])
 
             ax_env.set_xlabel(TIME_LABEL)
