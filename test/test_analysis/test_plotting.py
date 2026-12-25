@@ -679,6 +679,39 @@ def test_multiple_densities_lines_have_group_color(plot_type):
     plt.close("all")
 
 
+def test_lines_with_envelope_groups_of_subset():
+    """Regression test: groups do not depend on the experiments that are shown."""
+    experiments, outcomes = _make_time_series()
+
+    # no experiments with policy a
+    _, axes = lines(
+        experiments,
+        outcomes,
+        group_by="policy",
+        show_envelope=True,
+        experiments_to_show=np.arange(10, 30),
+    )
+    ax = axes["y"]
+    legend = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert legend == ["a", "b", "c"]
+    assert len(ax.collections) == 3  # the envelopes
+    assert len(ax.get_lines()) == 20
+    for line in ax.get_lines():
+        assert line.get_color() == get_color(int(line.get_ydata()[0]))
+
+    # previously a KeyError, because the subset has other intervals
+    _, axes = lines(
+        experiments,
+        outcomes,
+        group_by="real",
+        show_envelope=True,
+        experiments_to_show=np.arange(10),
+    )
+    assert len(axes["y"].collections) == 5
+    assert len(axes["y"].get_lines()) == 10
+    plt.close("all")
+
+
 if __name__ == "__main__":
     suite = unittest.TestSuite()
     # suite.addTest(TestPlotting("test_make_continuous_grouping_specifiers"))

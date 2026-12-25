@@ -468,9 +468,12 @@ def plot_lines_with_envelopes(
         dict with outcome as key, and axes as value. Density axes' are
         indexed by the outcome followed by _density
     """
-    full_outcomes = prepare_data(
+    _, full_outcomes, _, _, full_grouping_labels = prepare_data(
         experiments, None, outcomes, outcomes_to_show, group_by, grouping_specifiers
-    )[1]
+    )
+    if group_by and not grouping_specifiers:
+        # use the groups of all experiments, also for the ones that are shown
+        grouping_specifiers = full_grouping_labels
     data = prepare_data(
         experiments,
         experiments_to_show,
