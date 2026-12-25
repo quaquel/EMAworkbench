@@ -729,6 +729,8 @@ def prepare_pairs_data(
     group_by : str, optional
     grouping_specifiers : iterable, optional
     point_in_time : int, optional
+                    a value on the time axis, or -1 for the end state. If None,
+                    all time steps are kept.
     filter_scalar : bool, optional
 
     """
@@ -763,9 +765,12 @@ def prepare_pairs_data(
                 new_outcomes[key] = value
         return new_outcomes
 
-    if point_in_time:
+    if point_in_time is not None:
         if point_in_time != -1:
-            point_in_time = np.where(time == point_in_time)
+            indices = np.flatnonzero(time == point_in_time)
+            if indices.size == 0:
+                raise ValueError(f"point_in_time {point_in_time} is not a time step")
+            point_in_time = indices[0]
 
         if group_by:
             new_outcomes = {}
