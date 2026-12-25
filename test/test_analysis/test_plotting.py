@@ -4,12 +4,14 @@
 """
 
 import unittest
+import unittest.mock as mock
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
 
+from ema_workbench.analysis import plotting_util
 from ema_workbench.analysis.b_and_w_plotting import set_fig_to_bw
 from ema_workbench.analysis.plotting import (
     envelopes,
@@ -709,6 +711,25 @@ def test_lines_with_envelope_groups_of_subset():
     )
     assert len(axes["y"].collections) == 5
     assert len(axes["y"].get_lines()) == 10
+    plt.close("all")
+
+
+@pytest.mark.parametrize("density", list(Density))
+@pytest.mark.parametrize("group_by", [None, "policy"])
+def test_envelopes_with_missing_values(density, group_by):
+    """Regression test: a failed experiment does not hide the envelope."""
+    experiments, outcomes = _make_time_series()
+    rng = np.random.default_rng(42)
+    outcomes["y"] = outcomes["y"] + rng.random((30, 5))
+    expected = outcomes["y"][1:].max(axis=0)
+    if group_by:
+        expected = outcomes["y"][1:10].max(axis=0)
+    outcomes["y"][0] = np.nan
+
+    with mock.patch.object(plotting_util, "_logger") as logger:
+        _, axes = envelopes(experiments, outcomes, group_by=group_by, density=density)
+    logger.warning.assert_called_once()
+    np.testing.assert_allclose(axes["y"].get_lines()[1].get_ydata(), expected)
     plt.close("all")
 
 

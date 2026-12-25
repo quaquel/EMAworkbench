@@ -99,9 +99,16 @@ def plot_envelope(
 
 
     """
+    n_missing = np.isnan(value).any(axis=1).sum()
+    if n_missing:
+        _logger.warning(
+            f"{n_missing} of {value.shape[0]} experiments have missing values, "
+            f"these values are ignored"
+        )
+
     # plot minima and maxima
-    minimum = np.min(value, axis=0)
-    maximum = np.max(value, axis=0)
+    minimum = np.nanmin(value, axis=0)
+    maximum = np.nanmax(value, axis=0)
 
     color = get_color(j)
 
@@ -298,6 +305,7 @@ def group_density(
 
     """
     values = [outcomes[key][outcome_to_plot][:, index] for key in group_labels]
+    values = [value[~np.isnan(value)] for value in values]
 
     if density == Density.HIST:
         plot_histogram(ax_d, values, log)
@@ -334,6 +342,8 @@ def simple_density(
     log : bool
 
     """
+    value = value[~np.isnan(value[:, -1])]
+
     if density == Density.KDE:
         plot_kde(ax_d, [value[:, -1]], log)
     elif density == Density.HIST:
