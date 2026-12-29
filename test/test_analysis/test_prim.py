@@ -790,7 +790,7 @@ class TestRegressionPrim:
     def test_binary_only_methods(self):
         x, y = self._load()
         box = prim.RegressionPrim(x, y).find_box()
-        for method in ("resample", "show_tradeoff", "inspect_tradeoff"):
+        for method in ("resample", "evaluate", "show_tradeoff", "inspect_tradeoff"):
             with pytest.raises(NotImplementedError, match="binary PRIM"):
                 getattr(box, method)()
         with pytest.raises(AttributeError, match=r"RegressionPrimBox.*no_such_thing"):
@@ -899,3 +899,97 @@ def test_resample_second_box(filtered_experiments):
 
     scores = box.resample(iterations=2, rng=42)
     assert set(scores.index) == {"a", "b", "c"}
+
+
+def _sample_mixed(n, seed):
+    """Experiments with all types of columns, and a y with two separate regions."""
+    rng = np.random.default_rng(seed)
+    x = pd.DataFrame(
+        {
+            "a": rng.random(n),
+            "b": rng.random(n),
+            "i": rng.integers(0, 10, n),
+            "c": rng.choice(["x", "y", "z"], n),
+            "flag": rng.choice([True, False], n),
+        }
+    )
+    y = ((x.a > 0.6) & (x.c != "x")) | ((x.a < 0.3) & (x.i > 5) & x.flag)
+    return x, y.values ^ (rng.random(n) < 0.05)
+
+
+@pytest.mark.parametrize("failed_runs", [False, True])
+@pytest.mark.parametrize("update_function", ["default", "guivarch"])
+def test_evaluate_on_original_data(update_function, failed_runs):
+    """Evaluating the original data gives the peeling trajectory, for every box."""
+    x, y = _sample_mixed(500, 42)
+    if failed_runs:
+        # the values behind the mask should not matter
+        failed = np.random.default_rng(1).random(500) < 0.1
+        y = np.ma.masked_array(np.where(failed, np.nan, y), mask=failed)
+    alg = prim.Prim(x, y, update_function=update_function)
+    boxes = [alg.find_box()]
+    boxes[0].select(10)  # not the last box, which later boxes should respect
+    boxes += [alg.find_box(), alg.find_box()]
+
+    for box in boxes:
+        assert box.peeling_trajectory.res_dim.max() > 0
+        pd.testing.assert_frame_equal(
+            box.evaluate(x, y), box.peeling_trajectory, check_dtype=False
+        )
+
+
+def test_evaluate_known_answer():
+    """Only real restrictions count, and columns are matched by name."""
+    x = pd.DataFrame({"a": [0.1, 0.4, 0.6, 0.9], "c": ["x", "y", "x", "y"]})
+    alg = prim.Prim(x, np.array([0, 0, 1, 1]))
+    box = PrimBox(alg, alg.box_init, alg.yi)
+    box_lim = alg.box_init.copy()
+    box_lim.loc[0, "a"] = 0.5
+    box.update(box_lim, np.array([2, 3]))
+
+    # 1.5 and "z" are outside the original data, but not outside the box
+    x_new = pd.DataFrame(
+        {"other": 0, "c": ["z", "x", "y", "x"], "a": [1.5, 0.7, 0.2, -1.0]},
+        index=[7, 3, 5, 1],
+    )
+    results = box.evaluate(x_new, pd.Series([1, 0, 1, 0]))
+    assert results.n.tolist() == [4, 2]
+    assert results.k.tolist() == [2, 1]
+    assert results.coverage.tolist() == [1, 0.5]
+    assert results.density.tolist() == [0.5, 0.5]
+    assert results.mass.tolist() == [1, 0.5]
+    assert results.res_dim.tolist() == [0, 1]
+
+    # unrestricted columns are not needed
+    pd.testing.assert_frame_equal(box.evaluate(x_new[["a"]], [1, 0, 1, 0]), results)
+
+    # no new experiments in the box, and no cases of interest
+    results = box.evaluate(pd.DataFrame({"a": [0.1, 0.2]}), np.array([0, 0]))
+    assert results.n.tolist() == [2, 0]
+    assert np.isnan(results.density[1])
+    assert results.coverage.isna().all()
+
+
+def test_evaluate_constrained_prim():
+    x, y = _sample_mixed(300, 3)
+    box = prim.run_constrained_prim(x, y)
+    pd.testing.assert_frame_equal(
+        box.evaluate(x, y)[["coverage", "density", "mass"]],
+        box.peeling_trajectory[["coverage", "density", "mass"]],
+        check_dtype=False,
+    )
+
+
+def test_evaluate_invalid_input():
+    x, y = _sample_mixed(300, 4)
+    box = prim.Prim(x, y).find_box()
+    with pytest.raises(ValueError, match="one-dimensional"):
+        box.evaluate(x, np.column_stack([y, y]))
+    with pytest.raises(ValueError, match="len"):
+        box.evaluate(x, y[:-1])
+    with pytest.raises(ValueError, match="0s and 1s"):
+        box.evaluate(x, np.where(y, 2.5, 0))
+    with pytest.raises(ValueError, match="0s and 1s"):
+        box.evaluate(x, np.where(y, np.nan, 0))
+    with pytest.raises(ValueError, match=r"missing columns.*'a'"):
+        box.evaluate(x.drop(columns="a"), y)

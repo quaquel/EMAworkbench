@@ -290,6 +290,53 @@ def _in_box(x, boxlim):
     return logical
 
 
+def _in_box_new_data(
+    x: pd.DataFrame, box_lim: pd.DataFrame, box_init: pd.DataFrame
+) -> np.ndarray:
+    """Check which data is inside a box that was found on other data.
+
+    In contrast to :func:`_in_box`, only limits that differ from box_init are
+    used. The other limits are the extremes of the data the box was found on,
+    not restrictions, so new data can lie outside them. Columns are matched by
+    name.
+
+    Parameters
+    ----------
+    x : DataFrame
+    box_lim : DataFrame
+    box_init : DataFrame
+
+    Returns
+    -------
+    ndarray
+        boolean 1D array
+
+    Raises
+    ------
+    ValueError
+        if a restricted column is missing in x
+
+    """
+    restricted_dims = _determine_restricted_dims(box_lim, box_init)
+    missing = [dim for dim in restricted_dims if dim not in x.columns]
+    if missing:
+        raise ValueError(f"x is missing columns that are restricted: {missing}")
+
+    logical = np.ones(x.shape[0], dtype=bool)
+    for dim in restricted_dims:
+        lower, upper = box_lim[dim]
+        if isinstance(lower, set):
+            logical &= x[dim].isin(lower).to_numpy()
+            continue
+
+        # missing values are never inside a restriction, as in _in_box
+        if lower != box_init.loc[0, dim]:
+            logical &= (x[dim] >= lower).to_numpy()
+        if upper != box_init.loc[1, dim]:
+            logical &= (x[dim] <= upper).to_numpy()
+    return logical
+
+
 def _extract_tree_boxes(
     clf,
     x: pd.DataFrame,
