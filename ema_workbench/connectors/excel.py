@@ -120,7 +120,9 @@ class BaseExcelModel(FileModel):
                 _logger.debug("trying to start Excel")
                 if win32com is None:
                     raise ImportError("win32com")
-                self.xl = win32com.client.Dispatch("Excel.Application")
+                # Dispatch would use, and later close, an Excel that is already
+                # running. DispatchEx always starts a new one.
+                self.xl = win32com.client.DispatchEx("Excel.Application")
                 _logger.debug("Excel started")
             except com_error as e:
                 raise EMAError() from e
@@ -203,6 +205,8 @@ class BaseExcelModel(FileModel):
 
         self.xl = None
         self.wb = None
+        # the workbook is closed, so the model has to be initialized again
+        self._initialized_policy = None
 
     def get_sheet(self, sheetname: str | None = None):
         """Get a named worksheet, or the default worksheet if set.
