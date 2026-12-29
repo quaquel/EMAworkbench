@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 
 import ema_workbench
-from ema_workbench import EMAError, Model, RealParameter, Sample, ScalarOutcome
+from ema_workbench import (
+    ArrayOutcome,
+    EMAError,
+    Model,
+    RealParameter,
+    Sample,
+    ScalarOutcome,
+)
 from ema_workbench.em_framework import LHSSampler, evaluators
 from ema_workbench.em_framework.experiment_runner import ExperimentRunner
 from ema_workbench.em_framework.points import Experiment, SampleCollection
@@ -177,40 +184,55 @@ def test_optimize(mocker):
     ]
 
     nfe = 100
+    storage = {"filename": "archive.tar.gz", "directory": "."}
 
     mocked_optimize = mocker.patch(
         "ema_workbench.em_framework.evaluators._optimize", autospec=True
     )
     with evaluators.SequentialEvaluator(model) as evaluator:
-        evaluator.optimize(nfe=nfe, searchover="levers", epsilons=[0.1, 0.1])
-    assert mocked_optimize.call_count == 1
-
-    mocked_optimize.reset_mock()
-    with evaluators.SequentialEvaluator(model) as evaluator:
-        evaluator.optimize(nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+        evaluator.optimize(nfe=nfe, searchover="levers", epsilons=[0.1, 0.1], **storage)
     assert mocked_optimize.call_count == 1
 
     mocked_optimize.reset_mock()
     with evaluators.SequentialEvaluator(model) as evaluator:
         evaluator.optimize(
-            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], rng=[1, 2, 3]
+            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+        )
+    assert mocked_optimize.call_count == 1
+
+    mocked_optimize.reset_mock()
+    with evaluators.SequentialEvaluator(model) as evaluator:
+        evaluator.optimize(
+            nfe=nfe,
+            searchover="uncertainties",
+            epsilons=[0.1, 0.1],
+            **storage,
+            rng=[1, 2, 3],
         )
     assert mocked_optimize.call_count == 3
 
     mocked_optimize.reset_mock()
-    evaluators.optimize(model, nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+    evaluators.optimize(
+        model, nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+    )
     assert mocked_optimize.call_count == 1
 
     with (
         pytest.raises(NotImplementedError),
         evaluators.SequentialEvaluator([model, model]) as evaluator,
     ):
-        evaluator.optimize(nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+        evaluator.optimize(
+            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+        )
     with (
         pytest.raises(ValueError),
         evaluators.SequentialEvaluator(model) as evaluator,
     ):
-        evaluator.optimize(nfe=nfe, searchover="unknown value", epsilons=[0.1, 0.1])
+        evaluator.optimize(
+            nfe=nfe, searchover="unknown value", epsilons=[0.1, 0.1], **storage
+        )
+    with pytest.raises(TypeError, match="'filename' and 'directory'"):
+        evaluators.optimize(model)
 
 
 @pytest.mark.parametrize("rng", ["some seed", b"some seed", 42, None])
@@ -327,13 +349,18 @@ def test_robust_optimize(mocker):
     scenarios = 10
 
     nfe = 100
+    storage = {"filename": "archive.tar.gz", "directory": "."}
 
     mocked_optimize = mocker.patch(
         "ema_workbench.em_framework.evaluators._optimize", autospec=True
     )
     with evaluators.SequentialEvaluator(model) as evaluator:
         evaluator.robust_optimize(
-            robustness_functions, scenarios=scenarios, nfe=nfe, epsilons=[0.1, 0.1]
+            robustness_functions,
+            scenarios=scenarios,
+            nfe=nfe,
+            epsilons=[0.1, 0.1],
+            **storage,
         )
     assert mocked_optimize.call_count == 1
 
@@ -344,9 +371,13 @@ def test_robust_optimize(mocker):
             scenarios=scenarios,
             nfe=nfe,
             epsilons=[0.1, 0.1],
+            **storage,
             rng=[1, 2, 3],
         )
     assert mocked_optimize.call_count == 3
+
+    with pytest.raises(TypeError, match="'filename' and 'directory'"):
+        evaluators.robust_optimize(model, robustness_functions, scenarios)
 
 
 def test_perform_experiments_samples_with_different_parameters():
@@ -607,6 +638,31 @@ def test_model_is_initialized_again_after_failed_initialization():
         evaluators.perform_experiments(model, policies=Sample("b", x=5.0))
     _, outcomes = evaluators.perform_experiments(model, policies=Sample("a", x=1.0))
     assert outcomes["y"] == [1]
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        [0, 0.7, 2.9],
+        [0, np.nan, 1],
+        [[0, 0], [0.5, 0.6]],
+        [["a", "b"], ["longer", "c"]],
+    ],
+)
+def test_results_keep_their_dtype(results):
+    """Regression test: a result is not changed to the dtype of the first one.
+
+    Previously, decimals were lost if the first result was an integer, strings
+    were cut to the length of the first one, and nan raised a ValueError.
+    """
+    values = iter(results)
+    outcome = ScalarOutcome("y") if np.ndim(results) == 1 else ArrayOutcome("array_y")
+    model = Model("simple", function=lambda x: {outcome.name: next(values)})
+    model.uncertainties = [RealParameter("x", 0, 1)]
+    model.outcomes = [outcome]
+
+    _, outcomes = evaluators.perform_experiments(model, len(results))
+    np.testing.assert_array_equal(outcomes[outcome.name], results)
 
 
 def test_perform_experiments_no_uncertainties_multiple_policies():

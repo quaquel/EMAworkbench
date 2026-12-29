@@ -394,10 +394,10 @@ def create_pivot_plot(
     code in this function as a template.
 
     """
-    # y can be a DataArray or Series, e.g., derived from a time series outcome
-    y = np.asarray(y)
-
-    x = _prepare_experiments(x)
+    # x and y are matched by position, not by index. y can also be a DataArray,
+    # e.g., derived from a time series outcome
+    x = _prepare_experiments(x).reset_index(drop=True)
+    y = np.asanyarray(y)
     scores = feature_scoring.get_ex_feature_scores(x, y)[0]
     x = x[scores.index]
 

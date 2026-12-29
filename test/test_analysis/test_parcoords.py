@@ -5,6 +5,7 @@
 
 import unittest
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import pandas as pd
 
@@ -118,6 +119,54 @@ class TestParcoords(unittest.TestCase):
         self.assertEqual(limits["b"][1], 9)
         self.assertEqual(limits["c"][0], {"a", "b"})
         self.assertEqual(limits["c"][1], {"a", "b"})
+
+
+def test_order_of_categories():
+    """Regression test: the order of the categories is always the same.
+
+    Previously, it was the order of a set, which differs between sessions.
+    """
+    categories = list("hgfedcba")
+    x = pd.DataFrame({"a": range(8), "b": categories})
+    axes = ParallelAxes(get_limits(x))
+    assert list(axes.recoding["b"].categories) == sorted(categories)
+
+    # an order chosen by the user is kept
+    limits = pd.DataFrame({"a": [0, 7], "b": [categories, categories]})
+    axes = ParallelAxes(limits)
+    assert list(axes.recoding["b"].categories) == categories
+
+    # categories that can't be compared
+    limits = pd.DataFrame({"a": [0, 7], "b": [{"x", 1}, {"x", 1}]})
+    axes = ParallelAxes(limits)
+    assert list(axes.recoding["b"].categories) == [1, "x"]
+    plt.close("all")
+
+
+def test_categorical_column():
+    """Regression test: categorical columns, as returned by load_results."""
+    dtype = pd.CategoricalDtype(["low", "medium", "high", "unused"])
+    x = pd.DataFrame({"a": range(3), "b": ["high", "low", "medium"]})
+    x["b"] = x["b"].astype(dtype)
+
+    limits = get_limits(x)
+    assert limits["b"][0] == ["low", "medium", "high"]
+
+    axes = ParallelAxes(limits)
+    axes.plot(x)
+    ends = [line.get_ydata()[1] for line in axes.axes[0].get_lines()]
+    assert ends == [1, 0, 0.5]
+    plt.close("all")
+
+
+def test_style_is_not_changed():
+    """Regression test: the style of other figures stays the same."""
+    with mpl.rc_context():
+        mpl.rcdefaults()
+        before = dict(mpl.rcParams)
+        ParallelAxes(pd.DataFrame({"a": [0, 1], "b": [0, 1]}))
+        assert dict(mpl.rcParams) == before
+    plt.close("all")
 
 
 if __name__ == "__main__":
