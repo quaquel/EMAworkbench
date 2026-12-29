@@ -177,40 +177,55 @@ def test_optimize(mocker):
     ]
 
     nfe = 100
+    storage = {"filename": "archive.tar.gz", "directory": "."}
 
     mocked_optimize = mocker.patch(
         "ema_workbench.em_framework.evaluators._optimize", autospec=True
     )
     with evaluators.SequentialEvaluator(model) as evaluator:
-        evaluator.optimize(nfe=nfe, searchover="levers", epsilons=[0.1, 0.1])
-    assert mocked_optimize.call_count == 1
-
-    mocked_optimize.reset_mock()
-    with evaluators.SequentialEvaluator(model) as evaluator:
-        evaluator.optimize(nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+        evaluator.optimize(nfe=nfe, searchover="levers", epsilons=[0.1, 0.1], **storage)
     assert mocked_optimize.call_count == 1
 
     mocked_optimize.reset_mock()
     with evaluators.SequentialEvaluator(model) as evaluator:
         evaluator.optimize(
-            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], rng=[1, 2, 3]
+            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+        )
+    assert mocked_optimize.call_count == 1
+
+    mocked_optimize.reset_mock()
+    with evaluators.SequentialEvaluator(model) as evaluator:
+        evaluator.optimize(
+            nfe=nfe,
+            searchover="uncertainties",
+            epsilons=[0.1, 0.1],
+            **storage,
+            rng=[1, 2, 3],
         )
     assert mocked_optimize.call_count == 3
 
     mocked_optimize.reset_mock()
-    evaluators.optimize(model, nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+    evaluators.optimize(
+        model, nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+    )
     assert mocked_optimize.call_count == 1
 
     with (
         pytest.raises(NotImplementedError),
         evaluators.SequentialEvaluator([model, model]) as evaluator,
     ):
-        evaluator.optimize(nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1])
+        evaluator.optimize(
+            nfe=nfe, searchover="uncertainties", epsilons=[0.1, 0.1], **storage
+        )
     with (
         pytest.raises(ValueError),
         evaluators.SequentialEvaluator(model) as evaluator,
     ):
-        evaluator.optimize(nfe=nfe, searchover="unknown value", epsilons=[0.1, 0.1])
+        evaluator.optimize(
+            nfe=nfe, searchover="unknown value", epsilons=[0.1, 0.1], **storage
+        )
+    with pytest.raises(TypeError, match="'filename' and 'directory'"):
+        evaluators.optimize(model)
 
 
 @pytest.mark.parametrize("rng", ["some seed", b"some seed", 42, None])
@@ -327,13 +342,18 @@ def test_robust_optimize(mocker):
     scenarios = 10
 
     nfe = 100
+    storage = {"filename": "archive.tar.gz", "directory": "."}
 
     mocked_optimize = mocker.patch(
         "ema_workbench.em_framework.evaluators._optimize", autospec=True
     )
     with evaluators.SequentialEvaluator(model) as evaluator:
         evaluator.robust_optimize(
-            robustness_functions, scenarios=scenarios, nfe=nfe, epsilons=[0.1, 0.1]
+            robustness_functions,
+            scenarios=scenarios,
+            nfe=nfe,
+            epsilons=[0.1, 0.1],
+            **storage,
         )
     assert mocked_optimize.call_count == 1
 
@@ -344,9 +364,13 @@ def test_robust_optimize(mocker):
             scenarios=scenarios,
             nfe=nfe,
             epsilons=[0.1, 0.1],
+            **storage,
             rng=[1, 2, 3],
         )
     assert mocked_optimize.call_count == 3
+
+    with pytest.raises(TypeError, match="'filename' and 'directory'"):
+        evaluators.robust_optimize(model, robustness_functions, scenarios)
 
 
 def test_perform_experiments_samples_with_different_parameters():

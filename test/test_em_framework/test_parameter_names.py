@@ -115,7 +115,14 @@ def test_perform_experiments_checks_names_of_all_models():
 def test_optimize_checks_names():
     model = make_model([RealParameter("b", 0, 1)], [RealParameter("b", 0, 1)])
     with pytest.raises(EMAError, match="must be unique"):
-        optimize(model, nfe=10, epsilons=[0.1], reference=Sample("reference"))
+        optimize(
+            model,
+            nfe=10,
+            epsilons=[0.1],
+            reference=Sample("reference"),
+            filename="archive.tar.gz",
+            directory=".",
+        )
 
 
 def test_robust_optimize_checks_names():
@@ -126,7 +133,15 @@ def test_robust_optimize_checks_names():
         )
     ]
     with pytest.raises(EMAError, match="must be unique"):
-        robust_optimize(model, robustness, 2, nfe=10, epsilons=[0.1])
+        robust_optimize(
+            model,
+            robustness,
+            2,
+            nfe=10,
+            epsilons=[0.1],
+            filename="archive.tar.gz",
+            directory=".",
+        )
 
 
 def make_replicator_model(replications, levers=(), constants=()):
