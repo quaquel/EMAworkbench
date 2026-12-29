@@ -105,6 +105,10 @@ def pca_preprocess(
 
 
     """
+    # y can be a DataArray or Series, e.g., derived from a time series outcome.
+    # asanyarray keeps the mask of failed experiments
+    y = np.asanyarray(y)
+
     # experiments to rotate
     exclude = set() if exclude is None else exclude
 
@@ -1290,8 +1294,10 @@ class BasePrim(sdutil.OutputFormatterMixin):
         update_function: str = "default",
     ):
         """Init."""
-        # x and y are matched by position, not by index
+        # x and y are matched by position, not by index. y can also be a DataArray,
+        # e.g., derived from a time series outcome
         y = np.asanyarray(y)
+
         if y.ndim != 1:
             raise ValueError("y must be one-dimensional")
         if y.shape[0] != x.shape[0]:
