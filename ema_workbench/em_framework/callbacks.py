@@ -307,12 +307,14 @@ class DefaultCallback(AbstractCallback):
                 message = f"outcome {outcome_name} not specified as outcome in model(s)"
                 _logger.debug(message)
             else:
+                data = np.asarray(outcome_res)
                 try:
+                    if outcome.shape is None:
+                        self._promote_dtype(outcome_name, data.dtype)
                     self.results[outcome_name][case_id,] = outcome_res
                 except KeyError:
                     # the first result for this outcome, which can have any
                     # number of dimensions
-                    data = np.asarray(outcome_res)
                     shape = list(data.shape)
                     shape.insert(0, self.nr_experiments)
 
@@ -320,6 +322,15 @@ class DefaultCallback(AbstractCallback):
                         shape, data.dtype
                     )
                     self.results[outcome_name][case_id,] = outcome_res
+
+    def _promote_dtype(self, name: str, dtype: np.dtype) -> None:
+        """Change the dtype of the results if needed, e.g., for a float after an integer."""
+        results = self.results[name]
+        kinds = {results.dtype.kind, dtype.kind}
+        if kinds <= set("biufc") or kinds == {"U"}:
+            promoted = np.promote_types(results.dtype, dtype)
+            if promoted != results.dtype:
+                self.results[name] = results.astype(promoted)
 
     def __call__(self, experiment: Experiment, outcomes: dict[str, Any]) -> None:
         """Method responsible for storing results.
