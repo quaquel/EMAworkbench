@@ -40,7 +40,7 @@ docs = ["sphinx", "sphinx-rtd-theme", "readthedocs-sphinx-search", "nbsphinx", "
 graph = ["altair", "pydot", "graphviz"]
 parallel = ["ipyparallel", "traitlets"]
 
-netlogo = ["jpype-1", "pynetlogo"]  # Needs Windows as OS
+netlogo = ["jpype1", "pynetlogo"]  # Needs NetLogo
 pysd = ["pysd"]
 simio = ["pythonnet"]  # Needs Windows as OS
 
