@@ -845,3 +845,57 @@ def test_inspect_tradeoff_without_altair(monkeypatch):
     monkeypatch.setattr(prim, "alt", None)
     with pytest.raises(ImportError, match="ema_workbench\\[graph\\]"):
         box.inspect_tradeoff()
+
+
+@pytest.fixture
+def filtered_experiments():
+    """Experiments with an index that does not start at 0, and a binary y."""
+    rng = np.random.default_rng(42)
+    x = pd.DataFrame(rng.random((1000, 3)), columns=["a", "b", "c"])
+    x = x[x["c"] > 0.2]
+    y = (x["a"] < 0.3) & (x["b"] < 0.6)
+    return x, y
+
+
+def test_series_as_y(filtered_experiments):
+    """Regression test: a Series with the same index as x can be used as y.
+
+    Previously, the index was used as if it is a position, so y was combined with
+    the wrong experiments, or a KeyError was raised.
+    """
+    x, y = filtered_experiments
+    expected = prim.Prim(x, y.values).find_box()
+
+    # a shuffled index silently gave wrong results, a filtered one an error
+    index = np.random.default_rng(1).permutation(len(x))
+    for x_i, y_i in ((x, y), (x.set_index(index), y.set_axis(index))):
+        box = prim.Prim(x_i, y_i).find_box()
+        assert box.coverage == expected.coverage
+        assert box.density == expected.density
+        pd.testing.assert_frame_equal(box.box_lim, expected.box_lim)
+
+
+@pytest.mark.parametrize("dtype", [int, float])
+def test_pca_preprocess_with_zeros_and_ones(filtered_experiments, dtype):
+    """Regression test: 0 and 1 give the same rotation as False and True.
+
+    Previously, 0 and 1 were used as labels of experiments.
+    """
+    x, y = filtered_experiments
+    expected_x, expected_rotation = prim.pca_preprocess(x, y.values)
+
+    rotated_x, rotation = prim.pca_preprocess(x, y.values.astype(dtype))
+    pd.testing.assert_frame_equal(rotation, expected_rotation)
+    pd.testing.assert_frame_equal(rotated_x, expected_x)
+
+
+def test_resample_second_box(filtered_experiments):
+    """Regression test: resample is available for all boxes, not only the first."""
+    x, y = filtered_experiments
+    y = y.values | (x["a"] > 0.8).values
+    prim_obj = prim.Prim(x, y)
+    prim_obj.find_box()
+    box = prim_obj.find_box()
+
+    scores = box.resample(iterations=2, rng=42)
+    assert set(scores.index) == {"a", "b", "c"}
