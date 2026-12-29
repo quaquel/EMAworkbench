@@ -930,13 +930,14 @@ class PrimBox(BasePrimBox):
             by=["reproduce coverage", "reproduce density"], ascending=False
         )
 
-    def score(self, x: pd.DataFrame, y: np.ndarray) -> pd.DataFrame:
-        """Score all boxes on the peeling trajectory on new data.
+    def evaluate(self, x: pd.DataFrame, y: np.ndarray) -> pd.DataFrame:
+        """Evaluate all boxes on the peeling trajectory on new data.
 
         The coverage and density on the peeling trajectory are calculated on
         the data that was also used for finding the boxes. They therefore tend
-        to be too optimistic, in particular if there are few experiments. This
-        method calculates the same statistics on data PRIM has not seen.
+        to be too optimistic, in particular if there are few experiments or if
+        cases of interest are rare. This method calculates the same statistics
+        on data PRIM has not seen.
 
         Parameters
         ----------
@@ -947,7 +948,8 @@ class PrimBox(BasePrimBox):
             rotation.
         y : 1d ndarray
             the binary classification of the new experiments, matched to x by
-            position
+            position. Masked values (failed runs) are handled as in Prim: they
+            count as experiments, but not as cases of interest.
 
         Returns
         -------
@@ -969,7 +971,7 @@ class PrimBox(BasePrimBox):
         ones, since coverage, density, and mass depend on how the experiments
         are distributed.
 
-        If the scores are used for choosing a box, the scores of that box are
+        If the results are used for choosing a box, the results for that box are
         again somewhat optimistic.
 
         For a second or later box, experiments inside the earlier boxes are
@@ -979,16 +981,16 @@ class PrimBox(BasePrimBox):
         Examples
         --------
         >>> box = Prim(x, y).find_box()
-        >>> scores = box.score(x_new, y_new)
-        >>> scores.loc[21, ["coverage", "density"]]
+        >>> results = box.evaluate(x_new, y_new)
+        >>> results.loc[21, ["coverage", "density"]]
 
         """
-        y = np.asarray(y)
+        y = np.asanyarray(y)
         if y.ndim != 1:
             raise ValueError("y must be one-dimensional")
         if y.shape[0] != x.shape[0]:
             raise ValueError(f"len(y) != len(x): {y.shape[0]} != {x.shape[0]}")
-        if not np.isin(y, (0, 1)).all():
+        if not np.isin(np.ma.compressed(y), (0, 1)).all():
             raise ValueError("y should only contain 0s and 1s, or booleans")
         y = y.astype(bool)
 
@@ -1001,7 +1003,7 @@ class PrimBox(BasePrimBox):
         for box in boxes[: boxes.index(self)] if self in boxes else []:
             remaining &= ~sdutil._in_box_new_data(x, box.box_lim, box_init)
         if self.prim._update_yi_remaining is Prim._update_yi_remaining_guivarch:
-            y = y & remaining
+            y[~remaining] = False
             remaining[:] = True
 
         in_box = [
@@ -1009,13 +1011,15 @@ class PrimBox(BasePrimBox):
             for box_lim in self.box_lims
         ]
 
-        scores = self.peeling_trajectory.copy()
-        scores["n"] = [np.sum(entry) for entry in in_box]
-        scores["k"] = [np.sum(y[entry]) for entry in in_box]
-        scores["coverage"] = scores["k"] / np.sum(y)
-        scores["density"] = scores["mean"] = scores["k"] / scores["n"]
-        scores["mass"] = scores["n"] / y.shape[0]
-        return scores
+        coi = np.ma.filled(y, False)
+        results = self.peeling_trajectory.copy()
+        results["n"] = [np.sum(entry) for entry in in_box]
+        results["k"] = [np.sum(coi[entry]) for entry in in_box]
+        results["coverage"] = results["k"] / np.sum(coi)
+        results["density"] = results["k"] / results["n"]
+        results["mean"] = results["k"] / [np.ma.count(y[entry]) for entry in in_box]
+        results["mass"] = results["n"] / y.shape[0]
+        return results
 
     def _inspect_graph(
         self,
@@ -1185,9 +1189,9 @@ class RegressionPrimBox(BasePrimBox):
         """Not available for regression PRIM."""
         self._raise_binary_only("resample")
 
-    def score(self, *args, **kwargs):
+    def evaluate(self, *args, **kwargs):
         """Not available for regression PRIM."""
-        self._raise_binary_only("score")
+        self._raise_binary_only("evaluate")
 
     def show_tradeoff(self, *args, **kwargs):
         """Not available for regression PRIM."""
