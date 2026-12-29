@@ -99,9 +99,16 @@ def plot_envelope(
 
 
     """
+    n_missing = np.isnan(value).any(axis=1).sum()
+    if n_missing:
+        _logger.warning(
+            f"{n_missing} of {value.shape[0]} experiments have missing values, "
+            f"these values are ignored"
+        )
+
     # plot minima and maxima
-    minimum = np.min(value, axis=0)
-    maximum = np.max(value, axis=0)
+    minimum = np.nanmin(value, axis=0)
+    maximum = np.nanmax(value, axis=0)
 
     color = get_color(j)
 
@@ -298,6 +305,7 @@ def group_density(
 
     """
     values = [outcomes[key][outcome_to_plot][:, index] for key in group_labels]
+    values = [value[~np.isnan(value)] for value in values]
 
     if density == Density.HIST:
         plot_histogram(ax_d, values, log)
@@ -334,6 +342,8 @@ def simple_density(
     log : bool
 
     """
+    value = value[~np.isnan(value[:, -1])]
+
     if density == Density.KDE:
         plot_kde(ax_d, [value[:, -1]], log)
     elif density == Density.HIST:
@@ -719,6 +729,8 @@ def prepare_pairs_data(
     group_by : str, optional
     grouping_specifiers : iterable, optional
     point_in_time : int, optional
+                    a value on the time axis, or -1 for the end state. If None,
+                    all time steps are kept.
     filter_scalar : bool, optional
 
     """
@@ -753,9 +765,12 @@ def prepare_pairs_data(
                 new_outcomes[key] = value
         return new_outcomes
 
-    if point_in_time:
+    if point_in_time is not None:
         if point_in_time != -1:
-            point_in_time = np.where(time == point_in_time)
+            indices = np.flatnonzero(time == point_in_time)
+            if indices.size == 0:
+                raise ValueError(f"point_in_time {point_in_time} is not a time step")
+            point_in_time = indices[0]
 
         if group_by:
             new_outcomes = {}
@@ -829,11 +844,22 @@ def prepare_data(
                 is_continuous = pd.api.types.is_numeric_dtype(
                     column_to_group_by
                 ) and not pd.api.types.is_bool_dtype(column_to_group_by)
+                if (
+                    pd.api.types.is_integer_dtype(column_to_group_by)
+                    and column_to_group_by.nunique() <= 5
+                ):
+                    is_continuous = False  # one group for each value
                 if is_continuous:
-                    # split into the default number of intervals
+                    # split into the default number of intervals, and leave out
+                    # those without experiments
                     grouping_specifiers = make_continuous_grouping_specifiers(
                         column_to_group_by
                     )
+                    limits = [lower for lower, _ in grouping_specifiers]
+                    used = np.searchsorted(limits, column_to_group_by, side="right")
+                    grouping_specifiers = [
+                        grouping_specifiers[i] for i in np.unique(used - 1)
+                    ]
                 else:
                     grouping_specifiers = set(column_to_group_by)
             grouping_labels = grouping_specifiers = sorted(grouping_specifiers)

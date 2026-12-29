@@ -887,3 +887,25 @@ class ScenarioDiscoveryUtilTestCase(unittest.TestCase):
 
         with self.assertRaises(EMAError):
             sdutil._drop_uninformative_columns(x[["scenario", "constant_float"]])
+
+
+def test_plot_pair_wise_scatter_hexbin_boolean():
+    """Regression test: hexbin shows the share of cases of interest.
+
+    Previously, a boolean outcome of interest raised a KeyError.
+    """
+    x = pd.DataFrame(np.random.default_rng(42).random((200, 2)), columns=["a", "b"])
+    y = (x["a"] > 0.5).to_numpy()
+    box_init = sdutil._make_box(x)
+
+    grids = [
+        sdutil.plot_pair_wise_scatter(
+            x, outcome, box_init, box_init, ["a", "b"], lower="hexbin"
+        )
+        for outcome in (y, y.astype(int))
+    ]
+    boolean, integer = (grid.axes[1, 0].collections[0].get_array() for grid in grids)
+    np.testing.assert_allclose(boolean, integer)
+    assert boolean.min() == 0
+    assert boolean.max() == 1
+    plt.close("all")
