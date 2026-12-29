@@ -105,8 +105,9 @@ def pca_preprocess(
 
 
     """
-    # y can be a DataArray or Series, e.g., derived from a time series outcome
-    y = np.asarray(y)
+    # y can be a DataArray or Series, e.g., derived from a time series outcome.
+    # asanyarray keeps the mask of failed experiments
+    y = np.asanyarray(y)
 
     # experiments to rotate
     exclude = set() if exclude is None else exclude

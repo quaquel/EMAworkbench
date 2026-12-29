@@ -656,9 +656,10 @@ def kde_over_time(
     minima = {}
     maxima = {}
     for key, value in outcomes.items():
-        value = np.asarray(value)  # noqa: PLW2901
-        minima[key] = np.min(value)
-        maxima[key] = np.max(value)
+        # failed experiments are masked in a numpy array, and nan in a DataArray
+        value = np.ma.masked_invalid(np.asanyarray(value))  # noqa: PLW2901
+        minima[key] = value.min()
+        maxima[key] = value.max()
 
     prepared_data = prepare_data(
         experiments,

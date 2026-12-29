@@ -317,22 +317,34 @@ class DefaultCallback(AbstractCallback):
                 message = f"outcome {outcome_name} not specified as outcome in model(s)"
                 _logger.debug(message)
             else:
+                declared = getattr(outcome, "dims", None) is not None
+                replicated = outcome_name in self.replicated_outcomes
+
                 if isinstance(outcome_res, xr.DataArray):
-                    self._store_coords(outcome_name, outcome_res)
+                    if declared:
+                        outcome.check_labels(outcome_res, replicated=replicated)
+                        self._store_coords(outcome_name, outcome_res)
                     outcome_res = outcome_res.values
 
-                if (
-                    getattr(outcome, "dims", None) is not None
-                    and outcome_name not in self._checked_outcomes
-                ):
+                if declared and outcome_name not in self._checked_outcomes:
                     # check once, with the first result, so a problem is
                     # reported before all experiments have been run
                     outcome.check_shape(
                         np.shape(outcome_res),
-                        replicated=outcome_name in self.replicated_outcomes,
+                        replicated=replicated,
                         coords=self._coords.get(outcome_name),
                     )
                     self._checked_outcomes.add(outcome_name)
+
+                if declared and outcome_name in self.results:
+                    # numpy would repeat the values of a result with another shape
+                    expected = self.results[outcome_name].shape[1:]
+                    if np.shape(outcome_res) != expected:
+                        raise ema_exceptions.EMAError(
+                            f"the results of outcome '{outcome_name}' should have the "
+                            f"same shape for all experiments and models, but the shape "
+                            f"is {np.shape(outcome_res)} instead of {expected}"
+                        )
 
                 data = np.asarray(outcome_res)
                 try:

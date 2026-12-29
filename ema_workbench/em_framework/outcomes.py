@@ -93,14 +93,17 @@ register = Register()
 def _dataarray_to_disk(values: xr.DataArray) -> tuple[BytesIO, str]:
     """Write a DataArray as netCDF, which keeps the dimensions and coordinates."""
     fh = BytesIO()
-    values.to_netcdf(fh, engine="h5netcdf")
+    # netCDF does not allow a slash in a name, so the name of the outcome is not
+    # stored. It is restored from the filename.
+    values.rename(None).to_netcdf(fh, engine="h5netcdf")
     return fh, "nc"
 
 
 def _dataarray_from_disk(filename: str, archive: tarfile.TarFile) -> xr.DataArray:
     """Read a DataArray that has been stored as netCDF."""
     f = archive.extractfile(filename)
-    return xr.load_dataarray(BytesIO(f.read()), engine="h5netcdf")
+    values = xr.load_dataarray(BytesIO(f.read()), engine="h5netcdf")
+    return values.rename(filename.removesuffix(".nc"))
 
 
 def _values_equal(a: Any, b: Any) -> bool:
@@ -549,6 +552,37 @@ class ArrayOutcome(Outcome):
                 raise EMAError(
                     f"outcome '{self.name}' has {size} values along '{dim}', but "
                     f"the coordinates for '{dim}' have {all_coords[dim].size} values"
+                )
+
+    def check_labels(self, value: xr.DataArray, replicated: bool = False) -> None:
+        """Check the labels of a DataArray returned by the model.
+
+        Parameters
+        ----------
+        value : DataArray
+                the outcome of a single experiment
+        replicated : bool, optional
+                     whether the outcome is produced by a model with replications
+
+        Raises
+        ------
+        EMAError
+            if the dimensions or coordinates differ from the declared ones
+
+        """
+        dims = self._determine_dims(value.ndim, replicated)
+        if value.dims != dims:
+            raise EMAError(
+                f"the model returned outcome '{self.name}' with the dimensions "
+                f"{value.dims}, but it is declared with {dims}"
+            )
+        for dim, declared in self.coords.items():
+            if dim in value.coords and not np.array_equal(
+                value.coords[dim].values, declared
+            ):
+                raise EMAError(
+                    f"the coordinates for '{dim}' returned by the model differ from "
+                    f"the ones declared on outcome '{self.name}'"
                 )
 
     def label_results(

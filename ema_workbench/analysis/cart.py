@@ -84,8 +84,9 @@ class CART(sdutil.OutputFormatterMixin):
         """Init."""
         x = sdutil._drop_uninformative_columns(x)
 
-        # y can be a DataArray or Series, e.g., derived from a time series outcome
-        y = np.asarray(y)
+        # y can be a DataArray or Series, e.g., derived from a time series outcome.
+        # asanyarray keeps the mask of failed experiments
+        y = np.asanyarray(y)
 
         self.x = x
         self.y = y

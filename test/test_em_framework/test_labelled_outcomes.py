@@ -359,6 +359,67 @@ def test_extra_dimension_without_replications():
         perform_experiments(model, 2)
 
 
+@pytest.mark.parametrize("dims", [None, "x"])
+def test_shape_differs_between_experiments(dims):
+    """A result with another shape is not repeated to fit the first one."""
+    results = iter([[1, 2, 3], [7]])
+    if dims is None:
+        outcome = TimeSeriesOutcome("x", time=[0, 1, 2])
+    else:
+        outcome = ArrayOutcome("x", dims=dims)
+
+    model = make_model([outcome], function=lambda a: {"x": next(results)})
+    with pytest.raises(EMAError, match=r"shape is \(1,\) instead of \(3,\)"):
+        perform_experiments(model, 2)
+
+
+def test_models_with_and_without_replications():
+    """A single run is not copied to each replication."""
+    replicated = make_model(
+        [TimeSeriesOutcome("x", time=TIME)], klass=ReplicatorModel, name="replicated"
+    )
+    replicated.replications = 2
+    single = make_model([TimeSeriesOutcome("x", time=TIME)], name="single")
+
+    for models in ([replicated, single], [single, replicated]):
+        with pytest.raises(EMAError, match="same shape for all experiments"):
+            perform_experiments(models, 1)
+
+
+@pytest.mark.parametrize(
+    "dims, coords, match",
+    [
+        ("time", {"time": [100, 101, 102]}, "coordinates for 'time' returned"),
+        ("t", {"t": [0, 1, 2]}, r"dimensions \('t',\), but it is declared"),
+    ],
+)
+def test_model_returns_other_labels(dims, coords, match):
+    """Labels that differ from the declared ones are reported at the first run."""
+    calls = []
+
+    def function(a=1.0):
+        calls.append(a)
+        return {"x": xr.DataArray([1, 2, 3], dims=dims, coords=coords)}
+
+    model = make_model([TimeSeriesOutcome("x", time=[0, 1, 2])], function=function)
+    with pytest.raises(EMAError, match=match):
+        perform_experiments(model, 3)
+    assert len(calls) == 1
+
+
+def test_undeclared_outcome_can_be_a_dataarray():
+    """Without declared dimensions, the labels returned by the model are ignored."""
+
+    def function(a=1.0):
+        return {"x": xr.DataArray([a, a], dims="t", coords={"t": [a, a + 1]})}
+
+    experiments, outcomes = perform_experiments(
+        make_model([ArrayOutcome("x")], function=function), 3
+    )
+    assert type(outcomes["x"]) is np.ndarray
+    np.testing.assert_array_equal(outcomes["x"][:, 0], experiments["a"])
+
+
 def test_same_outcome_in_several_models():
     def make(name, time):
         return make_model([TimeSeriesOutcome("x", time=time)], name=name)
@@ -411,6 +472,38 @@ def test_robustness_functions_get_numpy_arrays(tmp_path):
         )
     assert set(received) == {np.ndarray}
     assert archive["mean_end"].dtype == float
+
+
+def test_robustness_functions_get_mask_of_failed_experiments(tmp_path):
+    n_failed = []
+
+    def robustness(values):
+        n_failed.append(np.ma.getmaskarray(values).sum())
+        return np.mean(values)
+
+    def function(a=1.0, b=1.0):
+        if a > 0.5:
+            raise ExperimentError("failed", {"a": a})
+        return {"y": b}
+
+    model = make_model([ScalarOutcome("y")], function=function)
+    model.levers = [RealParameter("b", 0, 1)]
+    functions = [
+        ScalarOutcome(
+            "mean", kind=Outcome.MAXIMIZE, variable_name="y", function=robustness
+        )
+    ]
+    with SequentialEvaluator(model) as evaluator:
+        evaluator.robust_optimize(
+            functions,
+            10,
+            nfe=5,
+            epsilons=[0.1],
+            population_size=5,
+            filename="archive.tar.gz",
+            directory=str(tmp_path),
+        )
+    assert set(n_failed) == {5}  # half of the 10 scenarios
 
 
 # saving, loading and merging
@@ -471,14 +564,15 @@ def test_save_and_load_results(tmp_path):
     xr.testing.assert_identical(again["x"], outcomes["x"])
 
 
-def test_save_and_load_time_series_without_replications(tmp_path):
+@pytest.mark.parametrize("name", ["x", "x/year"])
+def test_save_and_load_time_series_without_replications(tmp_path, name):
     from ema_workbench import load_results, save_results
 
-    model = make_model([TimeSeriesOutcome("x", time=TIME)])
+    model = make_model([TimeSeriesOutcome(name, variable_name="x", time=TIME)])
     experiments, outcomes = perform_experiments(model, 3)
     save_results((experiments, outcomes), tmp_path / "results.tar.gz")
     _, loaded = load_results(tmp_path / "results.tar.gz")
-    xr.testing.assert_identical(loaded["x"], outcomes["x"])
+    xr.testing.assert_identical(loaded[name], outcomes[name])
 
 
 def test_merge_results():

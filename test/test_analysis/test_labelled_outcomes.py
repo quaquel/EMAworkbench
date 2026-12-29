@@ -96,6 +96,19 @@ def test_other_scenario_discovery_with_dataarray(flu):
     dimensional_stacking.create_pivot_plot(x, y_class)
 
 
+def test_mask_of_failed_experiments_is_kept(flu):
+    """Failed experiments are not counted as cases of interest."""
+    _, x, outcomes, _, _ = flu
+    end = np.ma.masked_array(outcomes[OUTCOME][:, -1].copy())
+    end[:100] = np.ma.masked
+    end.data[:100] = 1e12  # the values of failed experiments are arbitrary
+    y = end > 1e6
+
+    assert prim.Prim(x, y).y.sum() == y.sum()
+    assert cart.CART(x, y).y.sum() == y.sum()
+    assert logistic_regression.Logit(x, y).y.sum() == y.sum()
+
+
 # time index used for plotting
 
 
@@ -133,6 +146,18 @@ def test_determine_time_indices(flu):
     np.testing.assert_array_equal(times["array"], time)
     np.testing.assert_array_equal(times["shorter"], np.arange(10))
     np.testing.assert_array_equal(times["labelled"], time + 100)
+
+    # TIME is also used for a DataArray with a time dimension without an index,
+    # but not for other dimensions
+    times, _ = determine_time_indices(
+        {
+            "time": without_coords,
+            "region": without_coords.rename(time="region"),
+            "TIME": outcomes["TIME"],
+        }
+    )
+    np.testing.assert_array_equal(times["time"], time)
+    np.testing.assert_array_equal(times["region"], np.arange(time.size))
 
     # without any time index, the positions are used
     times, _ = determine_time_indices({"array": outcomes[OUTCOME]})
@@ -191,6 +216,31 @@ def test_plotting_functions_with_dataarrays(flu):
     pairs_plotting.pairs_scatter(experiments, labelled)
     pairs_plotting.pairs_lines(experiments, labelled)
     pairs_plotting.pairs_density(experiments, labelled)
+
+
+def test_plots_leave_out_failed_experiments(flu):
+    """Failed experiments are nan in a DataArray, and masked in a numpy array."""
+    experiments, _, outcomes, labelled, _ = flu
+    failed = np.zeros(outcomes[OTHER].shape, dtype=bool)
+    failed[0] = True
+    masked = np.ma.masked_array(outcomes[OTHER].copy(), mask=failed)
+    masked.data[0] = 1e12
+    with_masked = {OTHER: masked, "TIME": outcomes["TIME"]}
+    with_nan = {OTHER: labelled[OTHER].where(~failed)}
+
+    lines = []
+    heatmaps = []
+    for data in (with_masked, with_nan):
+        _, axes = plotting.envelopes(experiments, data)
+        lines.append([line.get_ydata() for line in axes[OTHER].lines])
+        _, axes = plotting.kde_over_time(experiments, data)
+        heatmaps.append(np.asarray(axes[OTHER].collections[0].get_array()))
+
+    assert np.isfinite(lines[1]).all()
+    np.testing.assert_array_equal(*lines)
+    # all experiments start at the same value, so the first time step has no kde
+    assert np.isfinite(heatmaps[1][:, 1:]).all()
+    np.testing.assert_allclose(*heatmaps)
 
 
 def test_prepare_data_selects_experiments(flu):

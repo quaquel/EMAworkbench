@@ -408,7 +408,9 @@ def simple_kde(
 
         # make kde over time
         for j in range(outcome.shape[1]):
-            kde_x = determine_kde(outcome[:, j], size_kde, ymin, ymax)[0]
+            # leave out failed experiments, which are masked or nan
+            values = np.ma.masked_invalid(outcome[:, j]).compressed()
+            kde_x = determine_kde(values, size_kde, ymin, ymax)[0]
             kde_x = kde_x / np.max(kde_x)
 
             if log:
@@ -608,7 +610,8 @@ def determine_time_indices(
     1. the coordinates of the last dimension, if the outcome is a DataArray,
        e.g., the results of a TimeSeriesOutcome with a time index
     2. the outcome named "TIME", if there is one of the same length. This
-       outcome is removed from the outcomes.
+       outcome is removed from the outcomes. For a DataArray, it is only used
+       if the last dimension is "time".
     3. the position of the time steps: 0, 1, 2, ...
 
     Parameters
@@ -638,7 +641,7 @@ def determine_time_indices(
             if isinstance(value, xr.DataArray) and value.dims[-1] in value.coords:
                 time = value.coords[value.dims[-1]].values
             elif (
-                not isinstance(value, xr.DataArray)
+                (not isinstance(value, xr.DataArray) or value.dims[-1] == "time")
                 and shared_time is not None
                 and shared_time.size == value.shape[1]
             ):

@@ -271,8 +271,9 @@ def evaluate(
         job_outputs = {}
         for k, v in outcomes.items():
             # outcomes with declared dimensions are DataArrays, while the
-            # objectives and robustness functions work with numpy arrays
-            job_outputs[k] = np.asarray(v)[logical]
+            # objectives and robustness functions work with numpy arrays.
+            # asanyarray keeps the mask of failed experiments
+            job_outputs[k] = np.asanyarray(v)[logical]
 
         # TODO:: only retain decision variables
         # we only need a single row with the decision variables here
